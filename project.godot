@@ -28,7 +28,7 @@ BGMManager="*res://Inventory/bgm_manager.gd"
 [display]
 
 window/size/mode=2
-window/stretch/mode="viewport"
+window/stretch/mode="canvas_items"
 
 [global_group]
 
@@ -44,7 +44,7 @@ item_number_10=""
 
 [gui]
 
-theme/custom="res://Inventory/default_theme.tres"
+theme/custom="uid://cak3c3c5wtg03"
 
 [input]
 
@@ -61,6 +61,8 @@ rotate_item={
 
 [rendering]
 
+textures/canvas_textures/default_texture_filter=2
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_2d=2

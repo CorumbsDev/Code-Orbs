@@ -4,8 +4,9 @@
 
 [node name="SequenceQrDialog" type="AcceptDialog"]
 title = "QR da Sequência"
-size = Vector2i(600, 560)
+size = Vector2i(360, 370)
 visible = false
+wrap_controls = false
 ok_button_text = "Fechar"
 script = ExtResource("1")
 
@@ -16,13 +17,13 @@ anchor_bottom = 1.0
 offset_left = 8.0
 offset_top = 8.0
 offset_right = -8.0
-offset_bottom = -54.0
+offset_bottom = -52.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 8
+theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_bottom = 6
 
 [node name="VBox" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
@@ -31,22 +32,31 @@ theme_override_constants/separation = 8
 [node name="StatusLabel" type="Label" parent="Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Status"
+theme_override_font_sizes/font_size = 13
+text = "Escaneie o QR Code ou copie o código."
+horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="QrImage" type="TextureRect" parent="Margin/VBox"]
+[node name="QrFrame" type="PanelContainer" parent="Margin/VBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(280, 280)
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 4
-stretch_mode = 5
+
+[node name="QrImage" type="TextureRect" parent="Margin/VBox/QrFrame"]
+unique_name_in_owner = true
+texture_filter = 1
+custom_minimum_size = Vector2(190, 190)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
 expand_mode = 1
+stretch_mode = 5
 
 [node name="PayloadEdit" type="TextEdit" parent="Margin/VBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 90)
+visible = false
+custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 size_flags_vertical = 3
 wrap_mode = 1
@@ -54,22 +64,22 @@ wrap_mode = 1
 [node name="HBoxButtons" type="HBoxContainer" parent="Margin/VBox"]
 layout_mode = 2
 alignment = 1
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="BtnPastePayload" type="Button" parent="Margin/VBox/HBoxButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 38)
+custom_minimum_size = Vector2(150, 38)
 layout_mode = 2
 text = "Colar Código"
 
 [node name="BtnCopyPayload" type="Button" parent="Margin/VBox/HBoxButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 38)
+custom_minimum_size = Vector2(210, 38)
 layout_mode = 2
-text = "Copiar payload"
+text = "Copiar Código"
 
 [node name="BtnImportPayload" type="Button" parent="Margin/VBox/HBoxButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 38)
+custom_minimum_size = Vector2(130, 38)
 layout_mode = 2
 text = "Importar"

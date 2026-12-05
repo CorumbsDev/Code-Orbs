@@ -113,7 +113,7 @@ func _draw_stadium_outline(center: Vector2, sz: Vector2, color: Color, width: fl
 		draw_polyline(pts, color, width, true)
 
 
-func _stadium_points(center: Vector2, sz: Vector2, arc_steps: int = 24) -> PackedVector2Array:
+func _stadium_points(center: Vector2, sz: Vector2, arc_steps: int = 36) -> PackedVector2Array:
 	var w := maxf(sz.x, 2.0)
 	var h := maxf(sz.y, 2.0)
 	var r := minf(w, h) * 0.5

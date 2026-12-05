@@ -7,12 +7,26 @@ const COLOR_SIGN := Color(0.98, 0.28, 0.34, 1.0)     # Vermelho Coral — Sinal 
 const COLOR_EXP := Color(0.18, 0.86, 0.48, 1.0)      # Verde Esmeralda — Expoente (Hexágono)
 const COLOR_MANT := Color(1.0, 0.76, 0.18, 1.0)      # Âmbar Dourado — Mantissa (Triângulo)
 const COLOR_BYTE := Color(0.64, 0.44, 0.98, 1.0)      # Roxo — Magnitude / Bits de Byte (Octógono)
-const COLOR_BYTE_BORDER := Color(0.96, 0.76, 0.26, 0.85) # Moldura Âmbar — Agrupamento de 1 Byte (8 bits)
+const COLOR_BYTE_BORDER := Color(0.84, 0.56, 0.34, 0.95) # Bronze Quente — Agrupamento de 1 Byte (8 bits)
 
-const COLOR_OVERFLOW := Color(1.0, 0.28, 0.22, 1.0)
-const COLOR_UNDERFLOW := Color(0.35, 0.72, 1.0, 1.0)
-const COLOR_PRECISION := Color(1.0, 0.72, 0.12, 1.0)
-const COLOR_EXACT := Color(0.26, 0.90, 0.52, 1.0)
+const COLOR_OVERFLOW := Color(1.0, 0.32, 0.24, 1.0)
+const COLOR_UNDERFLOW := Color(0.38, 0.76, 1.0, 1.0)
+const COLOR_PRECISION := Color(1.0, 0.74, 0.20, 1.0)
+const COLOR_EXACT := Color(0.28, 0.90, 0.54, 1.0)
+
+# Paleta da Bancada / Oficina do jogo (alinhada a bancada.png, slot.png e botao_1.png)
+const UI_BG_BOARD := Color(0.50, 0.17, 0.25, 0.99)
+const UI_BG_HEADER := Color(0.31, 0.10, 0.16, 1.0)
+const UI_BG_RECESS := Color(0.22, 0.08, 0.12, 0.97)
+const UI_BG_TRAY := Color(0.19, 0.07, 0.11, 0.98)
+const UI_BG_TRAY_HDR := Color(0.32, 0.12, 0.18, 1.0)
+const UI_BG_READOUT := Color(0.14, 0.06, 0.09, 0.96)
+const UI_BORDER_DARK := Color(0.12, 0.04, 0.06, 1.0)
+const UI_BORDER_WARM := Color(0.76, 0.34, 0.28, 0.95)
+const UI_BORDER_SUBTLE := Color(0.42, 0.17, 0.23, 0.95)
+const UI_TEXT_CREAM := Color(0.99, 0.94, 0.84, 1.0)
+const UI_TEXT_LIGHT := Color(0.96, 0.95, 0.94, 1.0)
+const PATH_SLOT_TEX := "res://Inventory/Art/UI/slot.png"
 
 var config = null
 var current_item: Node = null
@@ -184,7 +198,7 @@ class LegendShapeBadge extends Control:
 		var r := 8.5
 		if role == "byte_frame":
 			var rect := Rect2(c - Vector2(r, r * 0.78), Vector2(r * 2.0, r * 1.56))
-			draw_rect(rect, Color(0.14, 0.12, 0.08, 0.9), true)
+			draw_rect(rect, UI_BG_TRAY, true)
 			draw_rect(rect, COLOR_BYTE_BORDER, false, 2.0)
 			return
 		var col: Color = COLOR_SIGN if role == "sign" else (COLOR_EXP if role == "exp" else (COLOR_MANT if role == "mant" else COLOR_BYTE))
@@ -240,7 +254,7 @@ class EffectBadgeControl extends Control:
 		var c := size * 0.5
 		var r := minf(size.x, size.y) * 0.42
 		var col := _col()
-		draw_circle(c, r, Color(0.07, 0.08, 0.12, 0.95))
+		draw_circle(c, r, Color(0.14, 0.05, 0.08, 0.96))
 		if kind == "precision":
 			var dashes := 12
 			var step := TAU / float(dashes)
@@ -346,7 +360,7 @@ func _build_ui() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.03, 0.04, 0.07, 0.80)
+	dim.color = Color(0.08, 0.03, 0.05, 0.78)
 	dim.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			close_inspector()
@@ -355,62 +369,66 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.name = "InspectorPanel"
-	panel.custom_minimum_size = Vector2(880, 580)
+	panel.custom_minimum_size = Vector2(900, 596)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE, 0)
 	panel.anchor_left = 0.5
 	panel.anchor_top = 0.5
 	panel.anchor_right = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left = -440
-	panel.offset_top = -290
-	panel.offset_right = 440
-	panel.offset_bottom = 290
-	PanelArtLoader.apply_dialog_panel(panel)
+	panel.offset_left = -450
+	panel.offset_top = -298
+	panel.offset_right = 450
+	panel.offset_bottom = 298
+	panel.add_theme_stylebox_override("panel", _make_workbench_frame_style())
 	_root.add_child(panel)
 
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
-	panel.add_child(margin)
+	var shell_vbox := VBoxContainer.new()
+	shell_vbox.add_theme_constant_override("separation", 0)
+	panel.add_child(shell_vbox)
 
-	var main_vbox := VBoxContainer.new()
-	main_vbox.add_theme_constant_override("separation", 8)
-	margin.add_child(main_vbox)
+	# 1. Faixa de Título (estilo barra "Conversores" / "Ferramentas" da bancada)
+	var header_bar := PanelContainer.new()
+	header_bar.add_theme_stylebox_override("panel", _make_header_bar_style())
+	shell_vbox.add_child(header_bar)
 
-	# 1. Barra de título com ícone de lupa
 	var header_hbox := HBoxContainer.new()
 	header_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	header_hbox.add_theme_constant_override("separation", 8)
-	main_vbox.add_child(header_hbox)
+	header_hbox.add_theme_constant_override("separation", 10)
+	header_bar.add_child(header_hbox)
 
 	var header_icon_wrap := Control.new()
-	header_icon_wrap.custom_minimum_size = Vector2(28, 28)
+	header_icon_wrap.custom_minimum_size = Vector2(26, 26)
 	var header_lupa := MagnifyingGlassIcon.new()
 	header_icon_wrap.add_child(header_lupa)
 	header_hbox.add_child(header_icon_wrap)
 
 	_title_lbl = Label.new()
 	_title_lbl.text = "Inspecionador Binário de Orbe"
-	_title_lbl.add_theme_font_size_override("font_size", 21)
-	_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.93, 0.76))
+	_style_game_label(_title_lbl, 22, UI_TEXT_CREAM)
 	header_hbox.add_child(_title_lbl)
 
-	# Scroll central para acomodar qualquer quantidade de bytes confortavelmente
+	# Corpo principal sobre a prancha vinho da bancada
+	var body_margin := MarginContainer.new()
+	body_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_margin.add_theme_constant_override("margin_left", 16)
+	body_margin.add_theme_constant_override("margin_right", 16)
+	body_margin.add_theme_constant_override("margin_top", 12)
+	body_margin.add_theme_constant_override("margin_bottom", 10)
+	shell_vbox.add_child(body_margin)
+
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	main_vbox.add_child(scroll)
+	body_margin.add_child(scroll)
 
 	var content_vbox := VBoxContainer.new()
 	content_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_vbox.add_theme_constant_override("separation", 10)
 	scroll.add_child(content_vbox)
 
-	# 2. Resumo do Orbe Inspecionado
+	# 2. Faixa de Resumo do Orbe (compartimento recuado com o orbe dentro de um slot real da bancada)
 	var summary_card := PanelContainer.new()
-	summary_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.10, 0.16, 0.95), Color(0.36, 0.62, 0.92, 0.75)))
+	summary_card.add_theme_stylebox_override("panel", _make_recess_style(UI_BG_RECESS, UI_BORDER_DARK, 2, 12, 10))
 	content_vbox.add_child(summary_card)
 
 	var summary_hbox := HBoxContainer.new()
@@ -418,8 +436,25 @@ func _build_ui() -> void:
 	summary_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	summary_card.add_child(summary_hbox)
 
+	var slot_holder := Control.new()
+	slot_holder.custom_minimum_size = Vector2(64, 64)
+	slot_holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	summary_hbox.add_child(slot_holder)
+
+	if ResourceLoader.exists(PATH_SLOT_TEX):
+		var slot_bg := TextureRect.new()
+		slot_bg.texture = load(PATH_SLOT_TEX)
+		slot_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		slot_bg.stretch_mode = TextureRect.STRETCH_SCALE
+		slot_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		slot_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_holder.add_child(slot_bg)
+
 	_orb_preview = OrbMiniPreview.new()
-	summary_hbox.add_child(_orb_preview)
+	_orb_preview.custom_minimum_size = Vector2(56, 56)
+	_orb_preview.size = Vector2(56, 56)
+	_orb_preview.position = Vector2(4, 4)
+	slot_holder.add_child(_orb_preview)
 
 	_summary_rt = RichTextLabel.new()
 	_summary_rt.bbcode_enabled = true
@@ -434,22 +469,18 @@ func _build_ui() -> void:
 	summary_hbox.add_child(_status_badge_panel)
 
 	_status_badge_lbl = Label.new()
-	_status_badge_lbl.add_theme_font_size_override("font_size", 13)
+	_style_game_label(_status_badge_lbl, 13, UI_TEXT_CREAM)
 	_status_badge_panel.add_child(_status_badge_lbl)
 
-	# 3. Seção de Orbes Binários (Formas e Cores por Papel + Agrupamento em Bytes)
-	var bin_card := PanelContainer.new()
-	bin_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.07, 0.08, 0.13, 0.96), Color(0.45, 0.55, 0.78, 0.70)))
-	content_vbox.add_child(bin_card)
-
+	# 3. Área de Bytes na Bancada (sem caixa redundante externa — legenda + bandejas + barra de leitura)
 	var bin_vbox := VBoxContainer.new()
 	bin_vbox.add_theme_constant_override("separation", 8)
-	bin_card.add_child(bin_vbox)
+	content_vbox.add_child(bin_vbox)
 
 	# Legenda visual dinâmica de Formas e Cores (mostra apenas o que o orbe usa)
 	_legend_hbox = HFlowContainer.new()
 	_legend_hbox.alignment = FlowContainer.ALIGNMENT_CENTER
-	_legend_hbox.add_theme_constant_override("h_separation", 16)
+	_legend_hbox.add_theme_constant_override("h_separation", 18)
 	_legend_hbox.add_theme_constant_override("v_separation", 6)
 	bin_vbox.add_child(_legend_hbox)
 
@@ -459,16 +490,20 @@ func _build_ui() -> void:
 	_bytes_flow.add_theme_constant_override("v_separation", 10)
 	bin_vbox.add_child(_bytes_flow)
 
+	var formula_bar := PanelContainer.new()
+	formula_bar.add_theme_stylebox_override("panel", _make_recess_style(UI_BG_READOUT, UI_BORDER_SUBTLE, 2, 12, 8))
+	bin_vbox.add_child(formula_bar)
+
 	_formula_rt = RichTextLabel.new()
 	_formula_rt.bbcode_enabled = true
 	_formula_rt.fit_content = true
 	_formula_rt.scroll_active = false
 	OrbHoverBar.apply_info_richtext(_formula_rt, 14)
-	bin_vbox.add_child(_formula_rt)
+	formula_bar.add_child(_formula_rt)
 
 	# 4. Painel opcional de customização de bits FP8 / FP16
 	insp_config_panel = PanelContainer.new()
-	insp_config_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.11, 0.10, 0.16, 0.95), Color(0.85, 0.68, 0.28, 0.8)))
+	insp_config_panel.add_theme_stylebox_override("panel", _make_recess_style(UI_BG_RECESS, COLOR_BYTE_BORDER, 2, 12, 8))
 	var cfg_vbox := VBoxContainer.new()
 	cfg_vbox.add_theme_constant_override("separation", 6)
 	insp_config_panel.add_child(cfg_vbox)
@@ -476,7 +511,7 @@ func _build_ui() -> void:
 	var lbl_cfg := Label.new()
 	lbl_cfg.text = "Ajustar Divisão de Bits do Ponto Flutuante (1 Bit de Sinal fixo):"
 	lbl_cfg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_cfg.add_theme_font_size_override("font_size", 14)
+	_style_game_label(lbl_cfg, 14, UI_TEXT_CREAM)
 	cfg_vbox.add_child(lbl_cfg)
 
 	var grid := HBoxContainer.new()
@@ -486,6 +521,7 @@ func _build_ui() -> void:
 
 	var lbl_fp8_exp := Label.new()
 	lbl_fp8_exp.text = "FP8 Expoente:"
+	_style_game_label(lbl_fp8_exp, 13, UI_TEXT_LIGHT)
 	grid.add_child(lbl_fp8_exp)
 	spin_fp8_exp = SpinBox.new()
 	spin_fp8_exp.min_value = 1
@@ -495,6 +531,7 @@ func _build_ui() -> void:
 
 	var lbl_fp8_mant := Label.new()
 	lbl_fp8_mant.text = "FP8 Mantissa:"
+	_style_game_label(lbl_fp8_mant, 13, UI_TEXT_LIGHT)
 	grid.add_child(lbl_fp8_mant)
 	spin_fp8_mant = SpinBox.new()
 	spin_fp8_mant.editable = false
@@ -502,6 +539,7 @@ func _build_ui() -> void:
 
 	var lbl_fp16_exp := Label.new()
 	lbl_fp16_exp.text = "FP16 Expoente:"
+	_style_game_label(lbl_fp16_exp, 13, UI_TEXT_LIGHT)
 	grid.add_child(lbl_fp16_exp)
 	spin_fp16_exp = SpinBox.new()
 	spin_fp16_exp.min_value = 1
@@ -511,6 +549,7 @@ func _build_ui() -> void:
 
 	var lbl_fp16_mant := Label.new()
 	lbl_fp16_mant.text = "FP16 Mantissa:"
+	_style_game_label(lbl_fp16_mant, 13, UI_TEXT_LIGHT)
 	grid.add_child(lbl_fp16_mant)
 	spin_fp16_mant = SpinBox.new()
 	spin_fp16_mant.editable = false
@@ -574,26 +613,150 @@ func _build_ui() -> void:
 	_tag_precision = pr_res.tag
 	_effects_container.add_child(_card_precision)
 
-	# Botão Fechar
+	# 6. Faixa inferior com botão Fechar (espelhando a barra de ferramentas da bancada)
+	var footer_bar := PanelContainer.new()
+	footer_bar.add_theme_stylebox_override("panel", _make_footer_bar_style())
+	shell_vbox.add_child(footer_bar)
+
 	var bottom_hbox := HBoxContainer.new()
 	bottom_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	main_vbox.add_child(bottom_hbox)
+	footer_bar.add_child(bottom_hbox)
 
 	var btn_close := Button.new()
 	btn_close.text = "Fechar"
-	btn_close.custom_minimum_size = Vector2(140, 40)
+	btn_close.custom_minimum_size = Vector2(156, 40)
 	btn_close.pressed.connect(close_inspector)
 	bottom_hbox.add_child(btn_close)
 
 	PanelArtLoader.skin_all_buttons(_root)
 
 
-func _make_card_style(bg: Color, border: Color, border_w: int = 2) -> StyleBoxFlat:
+func _style_game_label(lbl: Label, font_size: int, col: Color) -> void:
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.add_theme_constant_override("shadow_offset_x", 1)
+	lbl.add_theme_constant_override("shadow_offset_y", 1)
+
+
+func _make_workbench_frame_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UI_BG_BOARD
+	sb.border_color = UI_BORDER_DARK
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(2)
+	sb.anti_aliasing = true
+	sb.shadow_color = Color(0.05, 0.01, 0.03, 0.72)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 5)
+	return sb
+
+
+func _make_header_bar_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UI_BG_HEADER
+	sb.border_color = UI_BORDER_DARK
+	sb.border_width_bottom = 3
+	sb.border_width_top = 2
+	sb.border_width_left = 0
+	sb.border_width_right = 0
+	sb.set_corner_radius_all(0)
+	sb.anti_aliasing = true
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	return sb
+
+
+func _make_footer_bar_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UI_BG_HEADER
+	sb.border_color = UI_BORDER_DARK
+	sb.border_width_top = 3
+	sb.border_width_bottom = 0
+	sb.border_width_left = 0
+	sb.border_width_right = 0
+	sb.set_corner_radius_all(0)
+	sb.anti_aliasing = true
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 10
+	return sb
+
+
+func _make_recess_style(bg: Color, border: Color, border_w: int = 2, pad_x: int = 12, pad_y: int = 8) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(2)
+	sb.anti_aliasing = true
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
+func _make_byte_tray_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UI_BG_TRAY
+	sb.border_color = UI_BORDER_DARK
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(2)
+	sb.anti_aliasing = true
+	sb.content_margin_left = 0
+	sb.content_margin_right = 0
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 8
+	return sb
+
+
+func _make_byte_tray_header_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UI_BG_TRAY_HDR
+	sb.border_color = COLOR_BYTE_BORDER
+	sb.border_width_top = 2
+	sb.border_width_bottom = 1
+	sb.border_width_left = 0
+	sb.border_width_right = 0
+	sb.set_corner_radius_all(0)
+	sb.anti_aliasing = true
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	return sb
+
+
+func _make_bit_well_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.13, 0.05, 0.08, 0.92)
+	sb.border_color = Color(0.34, 0.14, 0.20, 0.85)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(2)
+	sb.anti_aliasing = true
+	sb.content_margin_left = 2
+	sb.content_margin_right = 2
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	return sb
+
+
+func _make_effect_plaque_style(accent: Color, left_accent_w: int = 5) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UI_BG_RECESS.lerp(accent.darkened(0.72), 0.38)
+	sb.border_color = accent.darkened(0.12)
+	sb.border_width_left = left_accent_w
+	sb.border_width_right = 2
+	sb.border_width_top = 2
+	sb.border_width_bottom = 2
+	sb.set_corner_radius_all(2)
+	sb.anti_aliasing = true
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.content_margin_top = 8
@@ -609,8 +772,7 @@ func _make_legend_item(role: String, text: String, col: Color) -> HBoxContainer:
 	hb.add_child(badge)
 	var lbl := Label.new()
 	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", col.lightened(0.22))
+	_style_game_label(lbl, 13, col.lightened(0.28))
 	hb.add_child(lbl)
 	return hb
 
@@ -618,39 +780,36 @@ func _make_legend_item(role: String, text: String, col: Color) -> HBoxContainer:
 func _build_effect_explanation_card(kind: String, title_str: String, body_str: String, col: Color) -> Dictionary:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.09, 0.14, 0.94), col.darkened(0.25), 1))
+	card.add_theme_stylebox_override("panel", _make_effect_plaque_style(col, 4))
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
+	vb.add_theme_constant_override("separation", 4)
 	card.add_child(vb)
 
 	var top_hb := HBoxContainer.new()
-	top_hb.add_theme_constant_override("separation", 6)
+	top_hb.add_theme_constant_override("separation", 8)
 	vb.add_child(top_hb)
 
-	var icon := EffectBadgeControl.new(kind, Vector2(24, 24))
+	var icon := EffectBadgeControl.new(kind, Vector2(22, 22))
 	top_hb.add_child(icon)
 
 	var t_lbl := Label.new()
 	t_lbl.text = title_str
 	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t_lbl.add_theme_font_size_override("font_size", 14)
-	t_lbl.add_theme_color_override("font_color", col.lightened(0.18))
+	_style_game_label(t_lbl, 14, col.lightened(0.24))
 	top_hb.add_child(t_lbl)
 
 	var tag := Label.new()
 	tag.text = "ATIVO"
 	tag.visible = false
-	tag.add_theme_font_size_override("font_size", 11)
-	tag.add_theme_color_override("font_color", Color.WHITE)
+	_style_game_label(tag, 11, UI_TEXT_CREAM)
 	top_hb.add_child(tag)
 
 	var desc := Label.new()
 	desc.text = body_str
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	desc.add_theme_font_size_override("font_size", 12)
-	desc.add_theme_color_override("font_color", Color(0.86, 0.90, 0.96, 0.94))
+	_style_game_label(desc, 12, UI_TEXT_LIGHT)
 	vb.add_child(desc)
 
 	return {"card": card, "tag": tag}
@@ -782,9 +941,9 @@ func _update_inspector_text() -> void:
 					badge_col = COLOR_PRECISION
 					badge_txt = "≈ APROXIMAÇÃO"
 			_status_badge_panel.visible = true
-			_status_badge_panel.add_theme_stylebox_override("panel", _make_card_style(badge_col.darkened(0.65), badge_col, 2))
+			_status_badge_panel.add_theme_stylebox_override("panel", _make_effect_plaque_style(badge_col, 4))
 			_status_badge_lbl.text = badge_txt
-			_status_badge_lbl.add_theme_color_override("font_color", badge_col.lightened(0.25))
+			_style_game_label(_status_badge_lbl, 13, badge_col.lightened(0.32))
 		else:
 			_status_badge_panel.visible = false
 
@@ -832,10 +991,10 @@ func _update_inspector_text() -> void:
 		var lsb_pos := total_bits - end_i
 
 		var byte_card := PanelContainer.new()
-		byte_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.10, 0.11, 0.17, 0.96), COLOR_BYTE_BORDER, 2))
+		byte_card.add_theme_stylebox_override("panel", _make_byte_tray_style())
 
 		var b_vbox := VBoxContainer.new()
-		b_vbox.add_theme_constant_override("separation", 4)
+		b_vbox.add_theme_constant_override("separation", 6)
 		byte_card.add_child(b_vbox)
 
 		var roles_in_byte: PackedStringArray = PackedStringArray()
@@ -844,27 +1003,39 @@ func _update_inspector_text() -> void:
 			if r_lbl != "" and not roles_in_byte.has(r_lbl):
 				roles_in_byte.append(r_lbl)
 
+		var byte_hdr_bar := PanelContainer.new()
+		byte_hdr_bar.add_theme_stylebox_override("panel", _make_byte_tray_header_style())
+		b_vbox.add_child(byte_hdr_bar)
+
 		var byte_hdr := Label.new()
 		byte_hdr.text = "Byte %d (bits %d..%d) · %s" % [byte_num, msb_pos, lsb_pos, " + ".join(roles_in_byte)]
 		byte_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		byte_hdr.add_theme_font_size_override("font_size", 11)
-		byte_hdr.add_theme_color_override("font_color", COLOR_BYTE_BORDER.lightened(0.18))
-		b_vbox.add_child(byte_hdr)
+		_style_game_label(byte_hdr, 12, UI_TEXT_CREAM)
+		byte_hdr_bar.add_child(byte_hdr)
+
+		var bits_margin := MarginContainer.new()
+		bits_margin.add_theme_constant_override("margin_left", 8)
+		bits_margin.add_theme_constant_override("margin_right", 8)
+		b_vbox.add_child(bits_margin)
 
 		var bits_hbox := HBoxContainer.new()
 		bits_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 		bits_hbox.add_theme_constant_override("separation", 4)
-		b_vbox.add_child(bits_hbox)
+		bits_margin.add_child(bits_hbox)
 
+		var well_style := _make_bit_well_style()
 		for i in range(start_i, end_i):
 			var spec: Dictionary = bit_specs[i]
+			var bit_well := PanelContainer.new()
+			bit_well.add_theme_stylebox_override("panel", well_style)
 			var bit_orb := BitOrbShapeControl.new(
 				str(spec.get("bit", "0")),
 				str(spec.get("role", "byte")),
 				orb_px,
 				str(spec.get("tooltip", ""))
 			)
-			bits_hbox.add_child(bit_orb)
+			bit_well.add_child(bit_orb)
+			bits_hbox.add_child(bit_well)
 
 		_bytes_flow.add_child(byte_card)
 
@@ -887,7 +1058,7 @@ func _update_inspector_text() -> void:
 		_active_effect_icon.set_kind(active_kind)
 		_active_effect_banner.add_theme_stylebox_override(
 			"panel",
-			_make_card_style(effect_col.darkened(0.75), effect_col, 2)
+			_make_effect_plaque_style(effect_col, 6)
 		)
 		_active_effect_rt.text = ReadableBbcode.for_ui(str(effect_info.get("bbcode", "")))
 		_highlight_effect_card(_card_overflow, _tag_overflow, COLOR_OVERFLOW, active_kind == "overflow")
@@ -899,9 +1070,9 @@ func _highlight_effect_card(card: PanelContainer, tag: Label, col: Color, is_act
 	if card == null:
 		return
 	if is_active:
-		card.add_theme_stylebox_override("panel", _make_card_style(col.darkened(0.72), col, 2))
+		card.add_theme_stylebox_override("panel", _make_effect_plaque_style(col, 4))
 	else:
-		card.add_theme_stylebox_override("panel", _make_card_style(Color(0.08, 0.09, 0.14, 0.94), col.darkened(0.35), 1))
+		card.add_theme_stylebox_override("panel", _make_recess_style(UI_BG_RECESS, UI_BORDER_SUBTLE, 1, 10, 6))
 	if tag != null:
 		tag.visible = is_active
 

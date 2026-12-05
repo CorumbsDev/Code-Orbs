@@ -1,8 +1,17 @@
 extends AcceptDialog
 
-## Diálogo de compartilhamento por QR (tudo 100% dentro do jogo).
+## Diálogo de compartilhamento por QR (tudo 100% dentro do jogo, no padrão visual da bancada).
+## No modo Exportar: exibe apenas o QR Code e o botão «Copiar Código».
 ## No modo Importar: abre a câmera nativamente dentro do jogo (se disponível) e possui o botão «Colar Código» (Ctrl+C).
 
+const UI_BG_BOARD := Color(0.50, 0.17, 0.25, 0.99)
+const UI_BG_RECESS := Color(0.22, 0.08, 0.12, 0.97)
+const UI_BORDER_DARK := Color(0.12, 0.04, 0.06, 1.0)
+const UI_BORDER_WARM := Color(0.84, 0.56, 0.34, 0.95)
+const UI_TEXT_CREAM := Color(0.99, 0.94, 0.84, 1.0)
+const UI_TEXT_LIGHT := Color(0.96, 0.95, 0.94, 1.0)
+
+@onready var qr_frame: PanelContainer = get_node_or_null("%QrFrame")
 @onready var qr_image: TextureRect = %QrImage
 @onready var status_label: Label = %StatusLabel
 @onready var payload_edit: TextEdit = %PayloadEdit
@@ -20,13 +29,17 @@ var _active_feed: CameraFeed = null
 
 
 func _ready() -> void:
+	wrap_controls = false
 	ok_button_text = "Fechar"
+	_apply_game_theme()
+
 	if btn_paste:
 		btn_paste.icon = UiIcons.get_icon("paste")
 		if not btn_paste.pressed.is_connected(_on_paste_pressed):
 			btn_paste.pressed.connect(_on_paste_pressed)
 	if btn_copy:
 		btn_copy.icon = UiIcons.get_icon("copy")
+		btn_copy.text = "Copiar Código"
 		if not btn_copy.pressed.is_connected(_on_copy_pressed):
 			btn_copy.pressed.connect(_on_copy_pressed)
 	if btn_import:
@@ -38,27 +51,94 @@ func _ready() -> void:
 	set_process(false)
 
 
-func setup_export(payload: String, texture: ImageTexture, info: String = "") -> void:
+func _apply_game_theme() -> void:
+	var panel_sb := StyleBoxFlat.new()
+	panel_sb.bg_color = UI_BG_BOARD
+	panel_sb.border_color = UI_BORDER_DARK
+	panel_sb.set_border_width_all(3)
+	panel_sb.set_corner_radius_all(2)
+	panel_sb.anti_aliasing = true
+	panel_sb.content_margin_left = 10
+	panel_sb.content_margin_right = 10
+	panel_sb.content_margin_top = 8
+	panel_sb.content_margin_bottom = 10
+	add_theme_stylebox_override("panel", panel_sb)
+	add_theme_color_override("title_color", UI_TEXT_CREAM)
+
+	if qr_frame:
+		var qr_sb := StyleBoxFlat.new()
+		qr_sb.bg_color = Color(0.98, 0.96, 0.92, 1.0)
+		qr_sb.border_color = UI_BORDER_DARK
+		qr_sb.set_border_width_all(3)
+		qr_sb.set_corner_radius_all(2)
+		qr_sb.anti_aliasing = true
+		qr_sb.content_margin_left = 8
+		qr_sb.content_margin_right = 8
+		qr_sb.content_margin_top = 8
+		qr_sb.content_margin_bottom = 8
+		qr_frame.add_theme_stylebox_override("panel", qr_sb)
+
+	if payload_edit:
+		var ed_sb := StyleBoxFlat.new()
+		ed_sb.bg_color = UI_BG_RECESS
+		ed_sb.border_color = UI_BORDER_WARM
+		ed_sb.set_border_width_all(2)
+		ed_sb.set_corner_radius_all(2)
+		ed_sb.anti_aliasing = true
+		ed_sb.content_margin_left = 10
+		ed_sb.content_margin_right = 10
+		ed_sb.content_margin_top = 8
+		ed_sb.content_margin_bottom = 8
+		payload_edit.add_theme_stylebox_override("normal", ed_sb)
+		payload_edit.add_theme_stylebox_override("focus", ed_sb)
+		payload_edit.add_theme_color_override("font_color", UI_TEXT_LIGHT)
+		payload_edit.add_theme_color_override("font_placeholder_color", Color(0.80, 0.72, 0.74, 0.75))
+
+	if status_label:
+		_style_game_label(status_label, 14, UI_TEXT_LIGHT)
+
+	PanelArtLoader.skin_all_buttons(self)
+	var ok_btn := get_ok_button()
+	if ok_btn:
+		ok_btn.custom_minimum_size = Vector2(110, 36)
+		PanelArtLoader.apply_button_style(ok_btn)
+
+
+func _style_game_label(lbl: Label, font_size: int, col: Color) -> void:
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.add_theme_constant_override("shadow_offset_x", 1)
+	lbl.add_theme_constant_override("shadow_offset_y", 1)
+
+
+func setup_export(payload: String, texture: ImageTexture, _info: String = "") -> void:
 	_stop_camera()
 	_mode = "export"
 	_payload = payload
 	title = "QR da Sequência"
-	size = Vector2i(600, 560)
+	min_size = Vector2i(360, 370)
+	size = Vector2i(360, 370)
+	if qr_frame:
+		qr_frame.visible = true
 	if qr_image:
-		qr_image.custom_minimum_size = Vector2(280, 280)
+		qr_image.custom_minimum_size = Vector2(190, 190)
 		qr_image.texture = texture
 		qr_image.visible = true
 	if payload_edit:
 		payload_edit.text = payload
 		payload_edit.editable = false
-		payload_edit.custom_minimum_size = Vector2(0, 80)
+		payload_edit.visible = false
 	if status_label:
-		status_label.text = info if not info.is_empty() else "Aponte a câmera do celular ou use Copiar payload."
+		status_label.text = "Escaneie o QR Code ou copie o código."
 	if btn_paste:
 		btn_paste.visible = false
 	if btn_import:
 		btn_import.visible = false
 	if btn_copy:
+		btn_copy.text = "Copiar Código"
 		btn_copy.visible = true
 
 
@@ -67,15 +147,19 @@ func setup_import() -> void:
 	_mode = "import"
 	_payload = ""
 	title = "Importar via QR Code"
-	size = Vector2i(560, 420)
+	min_size = Vector2i(480, 340)
+	size = Vector2i(480, 340)
+	if qr_frame:
+		qr_frame.visible = false
 	if qr_image:
-		qr_image.custom_minimum_size = Vector2(240, 180)
+		qr_image.custom_minimum_size = Vector2(210, 160)
 		qr_image.texture = null
 		qr_image.visible = false
 	if payload_edit:
+		payload_edit.visible = true
 		payload_edit.text = ""
 		payload_edit.editable = true
-		payload_edit.custom_minimum_size = Vector2(0, 140)
+		payload_edit.custom_minimum_size = Vector2(0, 110)
 		payload_edit.placeholder_text = "Clique em «Colar Código» para colar o código do Ctrl+C (COB1:...)"
 	if status_label:
 		status_label.text = "Clique em «Colar Código» para pegar o código copiado (Ctrl+C) e depois em «Importar»."
@@ -97,14 +181,10 @@ func _try_start_in_game_camera() -> void:
 	if _mode != "import" or not visible:
 		return
 
-	# 1) Na Web, tenta abrir a câmera dentro do próprio canvas do jogo (sem abrir outra janela).
-	# Se não houver câmera ou permissão, qr_image permanece oculto.
 	if OS.has_feature("web"):
 		_start_web_in_game_camera()
 		return
 
-	# 2) No Desktop/Mobile nativo, verifica se há CameraFeed nativo suportado pela Godot.
-	# Se não houver câmera nativa disponível, não abre nada e mantém apenas o campo + botão Colar Código.
 	if "monitoring_feeds" in CameraServer:
 		CameraServer.set("monitoring_feeds", true)
 	if CameraServer.get_feed_count() > 0:
@@ -114,10 +194,12 @@ func _try_start_in_game_camera() -> void:
 			var cam_tex := CameraTexture.new()
 			cam_tex.camera_feed_id = _active_feed.get_id()
 			cam_tex.camera_is_active = true
+			if qr_frame:
+				qr_frame.visible = true
 			if qr_image:
 				qr_image.texture = cam_tex
 				qr_image.visible = true
-			size = Vector2i(560, 520)
+			size = Vector2i(500, 480)
 			_camera_active = true
 			if status_label:
 				status_label.text = "Aponte o QR Code para a câmera ou clique em «Colar Código» (Ctrl+C)."
@@ -224,6 +306,8 @@ func _stop_camera() -> void:
 	if _active_feed != null:
 		_active_feed.feed_is_active = false
 		_active_feed = null
+	if qr_frame and _mode == "import":
+		qr_frame.visible = false
 	if qr_image and _mode == "import":
 		qr_image.texture = null
 		qr_image.visible = false
@@ -269,8 +353,10 @@ func _process(delta: float) -> void:
 				var img := Image.new()
 				if img.load_jpg_from_buffer(raw_jpg) == OK:
 					if not qr_image.visible:
+						if qr_frame:
+							qr_frame.visible = true
 						qr_image.visible = true
-						size = Vector2i(560, 520)
+						size = Vector2i(500, 480)
 						if status_label:
 							status_label.text = "Aponte a câmera para o QR Code ou clique em «Colar Código» (Ctrl+C)."
 					qr_image.texture = ImageTexture.create_from_image(img)
@@ -314,7 +400,9 @@ func _on_copy_pressed() -> void:
 		return
 	DisplayServer.clipboard_set(t)
 	if status_label:
-		status_label.text = "Payload copiado (Ctrl+C). Use «Colar Código» no outro jogo."
+		status_label.text = "Código copiado para a área de transferência!"
+	if btn_copy:
+		btn_copy.text = "Copiado!"
 
 
 func _on_import_pressed() -> void:
