@@ -1675,32 +1675,47 @@ func _build_sequence_csv(seq_list: PhaseSequenceList) -> String:
 				c.min_bytes_random_pool, str(c.allow_float), str(c.allow_inspector), c.calc_max_uses
 			]
 		elif step.kind == PhaseSequenceStep.Kind.TYPE_BOX:
-			var tc = step.config_type_box
+			var tc: TypeBoxPhaseConfig = step.config_type_box
 			if not tc:
 				tc = TypeBoxPhaseConfig.new()
-			var raw_field := SequenceCsvCodec.ITEMS_SEP.join(tc.initial_raw_values)
-			csv_str += "T,%d,%d,0,0,0,0,%s,%d,%s,%s,%s,%s,%s,%s,false,false,%d,%d,%d,%d,%d\n" % [
+			var raw_field: String = SequenceCsvCodec.ITEMS_SEP.join(tc.initial_raw_values)
+			var type_slots_field: String = "%d|%d|%d|%d|%d|%d" % [
+				tc.slots_int, tc.slots_float, tc.slots_short,
+				tc.slots_double, tc.slots_fp8, tc.slots_fp16
+			]
+			var expected_field: String = SequenceCsvCodec.ITEMS_SEP.join(tc.expected_solution_types)
+			if expected_field.is_empty() and not tc.star3_best_solution_csv.strip_edges().is_empty():
+				expected_field = SequenceCsvCodec.items_field_from_backpack_csv(tc.star3_best_solution_csv)
+			csv_str += "T,%d,%d,0,0,0,0,%s,%d,%s,%s,%s,%s,%s,%s,false,false,%d,%d,%d,%d,%d,%s,0,%s,%d,%s,0,%s,false,0\n" % [
 				tc.capacity_bytes, tc.box_slot_count,
 				SequenceCsvCodec.escape_field(raw_field),
 				1 if tc.randomize_values else 0,
 				str(tc.allow_float), str(tc.allow_double), str(tc.allow_short), "false",
 				str(tc.allow_fp8), str(tc.allow_fp16),
 				tc.fp8_exp_bits, tc.fp8_mant_bits, tc.fp16_exp_bits, tc.fp16_mant_bits,
-				MemoryLayout.normalize_slot_bytes(tc.slot_bytes)
+				MemoryLayout.normalize_slot_bytes(tc.slot_bytes),
+				str(tc.use_byte_limit),
+				SequenceCsvCodec.escape_field(type_slots_field),
+				tc.star2_max_moves,
+				SequenceCsvCodec.escape_field(expected_field),
+				str(tc.allow_float)
 			]
 		elif step.kind == PhaseSequenceStep.Kind.RAW_MOCHILA:
 			var rc: RawKnapsackPhaseConfig = step.config_raw_mochila
 			if not rc:
 				rc = RawKnapsackPhaseConfig.new()
-			var raw_field2 := SequenceCsvCodec.ITEMS_SEP.join(rc.initial_raw_values)
-			csv_str += "R,%d,%d,%d,%d,0,0,%s,%d,%s,%s,%s,%s,%s,%s,false,false,%d,%d,%d,%d,%d\n" % [
+			var raw_field2: String = SequenceCsvCodec.ITEMS_SEP.join(rc.initial_raw_values)
+			csv_str += "R,%d,%d,%d,%d,0,0,%s,%d,%s,%s,%s,%s,%s,%s,false,false,%d,%d,%d,%d,%d,false,0,,%d,%s,0,%s,false,0\n" % [
 				rc.capacity_bytes, rc.backpack_slot_count, rc.pool_slot_count, rc.pool_grid_columns,
 				SequenceCsvCodec.escape_field(raw_field2),
 				1 if rc.randomize_values else 0,
 				str(rc.allow_float), str(rc.allow_double), str(rc.allow_short), "false",
 				str(rc.allow_fp8), str(rc.allow_fp16),
 				rc.fp8_exp_bits, rc.fp8_mant_bits, rc.fp16_exp_bits, rc.fp16_mant_bits,
-				MemoryLayout.normalize_slot_bytes(rc.slot_bytes)
+				MemoryLayout.normalize_slot_bytes(rc.slot_bytes),
+				rc.star2_max_moves,
+				SequenceCsvCodec.escape_field(SequenceCsvCodec.items_field_from_backpack_csv(rc.star3_best_solution_csv)),
+				str(rc.allow_float)
 			]
 		elif step.kind == PhaseSequenceStep.Kind.CONVERSAO and PhaseSequenceStep.conversion_phases_enabled():
 			var cc: ConversionPhaseConfig = step.config_conversao
@@ -1910,16 +1925,21 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 				rc.fp16_mant_bits = int(parts[20])
 			if parts.size() > 21:
 				rc.slot_bytes = MemoryLayout.normalize_slot_bytes(int(parts[21]))
+			if parts.size() > 25:
+				rc.star2_max_moves = maxi(0, int(parts[25]))
+			if parts.size() > 26:
+				rc.star3_best_solution_csv = SequenceCsvCodec.backpack_csv_from_items_field(parts[26])
+			rc.apply_constraints()
 			step.config_raw_mochila = rc
 		elif kind_tag == "T":
 			step.kind = PhaseSequenceStep.Kind.TYPE_BOX
-			var tbc = TypeBoxPhaseConfig.new()
+			var tbc: TypeBoxPhaseConfig = TypeBoxPhaseConfig.new()
 			tbc.capacity_bytes = int(parts[1])
 			tbc.box_slot_count = int(parts[2])
 			var vals: PackedStringArray = PackedStringArray()
-			var raw_field := SequenceCsvCodec.backpack_csv_from_items_field(parts[7])
+			var raw_field: String = SequenceCsvCodec.backpack_csv_from_items_field(parts[7])
 			for p in raw_field.split(",", false):
-				var s := p.strip_edges()
+				var s: String = str(p).strip_edges()
 				if not s.is_empty():
 					vals.append(s)
 			tbc.initial_raw_values = vals
@@ -1941,6 +1961,73 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 				tbc.fp16_mant_bits = int(parts[20])
 			if parts.size() > 21:
 				tbc.slot_bytes = MemoryLayout.normalize_slot_bytes(int(parts[21]))
+			if parts.size() > 22:
+				tbc.use_byte_limit = (parts[22].to_lower() == "true")
+			var parsed_type_slots: bool = false
+			if parts.size() > 24 and not parts[24].strip_edges().is_empty():
+				var slot_tokens: PackedStringArray = parts[24].strip_edges().split(SequenceCsvCodec.ITEMS_SEP, false)
+				if slot_tokens.size() >= 6:
+					tbc.slots_int = int(slot_tokens[0])
+					tbc.slots_float = int(slot_tokens[1])
+					tbc.slots_short = int(slot_tokens[2])
+					tbc.slots_double = int(slot_tokens[3])
+					tbc.slots_fp8 = int(slot_tokens[4])
+					tbc.slots_fp16 = int(slot_tokens[5])
+					parsed_type_slots = true
+			if parts.size() > 25:
+				tbc.star2_max_moves = maxi(0, int(parts[25]))
+			if parts.size() > 26 and not parts[26].strip_edges().is_empty():
+				tbc.star3_best_solution_csv = SequenceCsvCodec.backpack_csv_from_items_field(parts[26])
+				var exp_types: PackedStringArray = PackedStringArray()
+				for item in tbc.star3_best_solution_csv.split(",", false):
+					var tok: String = str(item).strip_edges().to_lower()
+					if tok.is_empty():
+						continue
+					if tok.ends_with("_fp16"):
+						tok = "fp16"
+					elif tok.ends_with("_fp8"):
+						tok = "fp8"
+					elif tok.ends_with("_i"):
+						tok = "int"
+					elif tok.ends_with("_f"):
+						tok = "float"
+					elif tok.ends_with("_d"):
+						tok = "double"
+					elif tok.ends_with("_s"):
+						tok = "short"
+					exp_types.append(tok)
+				tbc.expected_solution_types = exp_types
+			if not parsed_type_slots:
+				var per_row: int = maxi(1, int(parts[2]))
+				tbc.slots_int = per_row
+				tbc.slots_float = per_row if tbc.allow_float else 0
+				tbc.slots_short = per_row if tbc.allow_short else 0
+				tbc.slots_double = per_row if tbc.allow_double else 0
+				tbc.slots_fp8 = per_row if tbc.allow_fp8 else 0
+				tbc.slots_fp16 = per_row if tbc.allow_fp16 else 0
+				if not tbc.randomize_values and not vals.is_empty():
+					var int_count: int = 0
+					var dec_count: int = 0
+					for v_str in vals:
+						if str(v_str).find(".") != -1:
+							dec_count += 1
+						else:
+							int_count += 1
+					var total_int_slots: int = tbc.slots_int + tbc.slots_short
+					if total_int_slots < int_count:
+						tbc.slots_int += (int_count - total_int_slots)
+					var total_dec_slots: int = tbc.slots_float + tbc.slots_double + tbc.slots_fp8 + tbc.slots_fp16
+					if total_dec_slots < dec_count:
+						var deficit: int = dec_count - total_dec_slots
+						if tbc.allow_float:
+							tbc.slots_float += deficit
+						elif tbc.allow_double:
+							tbc.slots_double += deficit
+						elif tbc.allow_fp16:
+							tbc.slots_fp16 += deficit
+						elif tbc.allow_fp8:
+							tbc.slots_fp8 += deficit
+			tbc.apply_constraints()
 			step.config_type_box = tbc
 		elif kind_tag == "C":
 			if not PhaseSequenceStep.conversion_phases_enabled():
