@@ -37,12 +37,24 @@ theme_override_constants/separation = 6
 
 [node name="TitleRow" type="HBoxContainer" parent="Panel/VBoxContainer/Header"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="Label" type="Label" parent="Panel/VBoxContainer/Header/TitleRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 24
 text = "Criador de Fases"
+
+[node name="BtnDesfazer" type="Button" parent="Panel/VBoxContainer/Header/TitleRow"]
+layout_mode = 2
+tooltip_text = "Desfazer última alteração (Ctrl+Z)"
+disabled = true
+text = "Desfazer"
+
+[node name="BtnRefazerSeqInicial" type="Button" parent="Panel/VBoxContainer/Header/TitleRow"]
+layout_mode = 2
+tooltip_text = "Restaurar Sequencia_Base original com as 14 fases"
+text = "Refazer Seq. Inicial"
 
 [node name="BtnVoltar" type="Button" parent="Panel/VBoxContainer/Header/TitleRow"]
 layout_mode = 2
@@ -455,6 +467,8 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.6, 0.85, 0.55, 1)
 text = "Alterações são salvas ao trocar de fase ou ao clicar em Salvar."
 
+[connection signal="pressed" from="Panel/VBoxContainer/Header/TitleRow/BtnDesfazer" to="." method="_on_btn_desfazer_pressed"]
+[connection signal="pressed" from="Panel/VBoxContainer/Header/TitleRow/BtnRefazerSeqInicial" to="." method="_on_btn_refazer_seq_inicial_pressed"]
 [connection signal="pressed" from="Panel/VBoxContainer/Header/TitleRow/BtnVoltar" to="." method="_on_btn_voltar_pressed"]
 [connection signal="pressed" from="Panel/VBoxContainer/Header/ActionsRow/BtnExportarCSV" to="." method="_on_btn_export_csv_pressed"]
 [connection signal="pressed" from="Panel/VBoxContainer/Header/ActionsRow/BtnImportarCSV" to="." method="_on_btn_import_csv_pressed"]

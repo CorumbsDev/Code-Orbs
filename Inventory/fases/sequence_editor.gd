@@ -3,6 +3,8 @@ extends Control
 const QR_DIALOG_SCENE := preload("res://Inventory/fases/qr/sequence_qr_dialog.tscn")
 
 @onready var tree: Tree = $Panel/VBoxContainer/HSplitContainer/LeftPanel/Tree
+@onready var btn_desfazer: Button = $Panel/VBoxContainer/Header/TitleRow/BtnDesfazer
+@onready var btn_refazer_seq_inicial: Button = $Panel/VBoxContainer/Header/TitleRow/BtnRefazerSeqInicial
 @onready var empty_label: Label = $Panel/VBoxContainer/HSplitContainer/RightPanel/VBoxContainer/EmptyLabel
 @onready var sequence_editor_ui: VBoxContainer = $Panel/VBoxContainer/HSplitContainer/RightPanel/VBoxContainer/SequenceEditor
 @onready var phase_editor_ui: HSplitContainer = $Panel/VBoxContainer/HSplitContainer/RightPanel/VBoxContainer/PhaseEditor
@@ -79,12 +81,20 @@ const QR_DIALOG_SCENE := preload("res://Inventory/fases/qr/sequence_qr_dialog.ts
 var file_manager: SequenceFileManager
 var panels: Dictionary = {}
 
+const MAX_UNDO_STEPS := 40
+
 var _root: TreeItem
 var _selected_item: TreeItem
 var _is_updating_ui: bool = false
 var _active_phase_step: PhaseSequenceStep = null
 var _active_phase_parent_file: String = ""
 var _last_rnd_pool_size: int = -1
+
+var _undo_stack: Array[Dictionary] = []
+var _is_restoring_undo: bool = false
+var _suppress_undo_push: bool = false
+var _last_text_undo_ms: int = 0
+var _last_text_undo_key: String = ""
 
 var preview_mochila: Node = null
 var preview_bancada: Node = null
@@ -156,12 +166,25 @@ func _ready() -> void:
 	_qr_dialog.import_requested.connect(_on_qr_import_requested)
 	
 	_apply_editor_button_icons()
+	_update_undo_button_state()
 	PanelArtLoader.skin_all_buttons(self)
 	PanelArtLoader.apply_background(self)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kev := event as InputEventKey
+		if kev.ctrl_pressed and not kev.shift_pressed and not kev.alt_pressed and kev.keycode == KEY_Z:
+			var focus_owner := get_viewport().gui_get_focus_owner()
+			if not (focus_owner is LineEdit or focus_owner is TextEdit):
+				_on_btn_desfazer_pressed()
+				get_viewport().set_input_as_handled()
+
+
 func _apply_editor_button_icons() -> void:
 	var map := {
+		"Panel/VBoxContainer/Header/TitleRow/BtnDesfazer": "undo",
+		"Panel/VBoxContainer/Header/TitleRow/BtnRefazerSeqInicial": "reset",
 		"Panel/VBoxContainer/Header/ActionsRow/BtnExportarCSV": "copy",
 		"Panel/VBoxContainer/Header/ActionsRow/BtnImportarCSV": "paste",
 		"Panel/VBoxContainer/Header/ActionsRow/BtnExportarQR": "qr",
@@ -631,6 +654,7 @@ func _set_status(msg: String) -> void:
 	if status_label: status_label.text = msg
 
 func _on_btn_nova_seq_pressed() -> void:
+	_push_undo_snapshot("Nova sequência")
 	var base_name = "Nova_Sequencia"
 	var i = 1
 	var file_name = base_name + ".tres"
@@ -645,6 +669,7 @@ func _on_btn_nova_fase_pressed() -> void:
 	var sel = tree.get_selected()
 	if not sel: return
 	
+	_push_undo_snapshot("Nova fase")
 	var seq_item = sel if sel.get_metadata(0).type == "sequence" else sel.get_parent()
 	var meta = seq_item.get_metadata(0)
 	var seq_list: PhaseSequenceList = meta.data
@@ -664,6 +689,7 @@ func _on_btn_delete_pressed() -> void:
 	
 	var meta = sel.get_metadata(0)
 	if meta.type == "sequence":
+		_push_undo_snapshot("Excluir sequência")
 		var file = meta.file
 		file_manager.delete_sequence(file)
 		if file == SequenceFileManager.DEFAULT_PLAY_SEQUENCE_FILE:
@@ -672,6 +698,7 @@ func _on_btn_delete_pressed() -> void:
 			sel.free()
 		_show_empty()
 	elif meta.type == "phase":
+		_push_undo_snapshot("Excluir fase")
 		var seq_item = sel.get_parent()
 		var seq_meta = seq_item.get_metadata(0)
 		var seq_list: PhaseSequenceList = seq_meta.data
@@ -699,6 +726,7 @@ func _on_btn_move_up_pressed() -> void:
 	
 	var idx = seq_list.steps.find(step)
 	if idx > 0:
+		_push_undo_snapshot("Reordenar fase")
 		seq_list.steps.remove_at(idx)
 		seq_list.steps.insert(idx - 1, step)
 		file_manager.save_sequence(parent_file, seq_list)
@@ -716,6 +744,7 @@ func _on_btn_move_down_pressed() -> void:
 	
 	var idx = seq_list.steps.find(step)
 	if idx >= 0 and idx < seq_list.steps.size() - 1:
+		_push_undo_snapshot("Reordenar fase")
 		seq_list.steps.remove_at(idx)
 		seq_list.steps.insert(idx + 1, step)
 		file_manager.save_sequence(parent_file, seq_list)
@@ -754,6 +783,7 @@ func _on_file_name_changed(new_text: String) -> void:
 	
 	if old_file == new_file: return
 	
+	_push_undo_snapshot("Renomear sequência")
 	if file_manager.rename_sequence(old_file, new_file):
 		sel.set_icon(0, UiIcons.get_icon("folder"))
 		sel.set_text(0, new_text.replace(".tres", ""))
@@ -771,6 +801,7 @@ func _on_phase_type_button_pressed(kind: PhaseSequenceStep.Kind) -> void:
 	var sel = tree.get_selected()
 	if not sel or sel.get_metadata(0).type != "phase": return
 	
+	_push_undo_snapshot("Trocar tipo da fase")
 	var step: PhaseSequenceStep = sel.get_metadata(0).step
 	var old_kind = step.kind
 	
@@ -816,8 +847,12 @@ func _on_param_changed(_value: float) -> void:
 func _on_slot_bytes_selected(_index: int) -> void:
 	if _is_updating_ui:
 		return
+	_push_undo_snapshot("Alterar tamanho de slot")
+	var prev_suppress := _suppress_undo_push
+	_suppress_undo_push = true
 	_truncate_oversized_items()
 	_trigger_ui_save()
+	_suppress_undo_push = prev_suppress
 	_refresh_selected_phase_label()
 
 func _truncate_oversized_items() -> void:
@@ -859,10 +894,18 @@ func _truncate_line_edit(le: LineEdit, max_slots: int, slot_bytes: int) -> void:
 	le.text = ", ".join(valid_items)
 
 func _on_text_param_changed(_new_text: String) -> void:
+	_push_undo_snapshot("Editar texto da fase", "text:" + _active_phase_parent_file + ":" + str(_active_phase_step))
+	var prev_suppress := _suppress_undo_push
+	_suppress_undo_push = true
 	_trigger_ui_save()
+	_suppress_undo_push = prev_suppress
 
 func _on_tutorial_text_changed() -> void:
+	_push_undo_snapshot("Editar tutorial da fase", "tut:" + _active_phase_parent_file + ":" + str(_active_phase_step))
+	var prev_suppress := _suppress_undo_push
+	_suppress_undo_push = true
 	_trigger_ui_save()
+	_suppress_undo_push = prev_suppress
 
 func _on_bool_param_changed(_toggled: bool) -> void:
 	_trigger_ui_save()
@@ -930,6 +973,10 @@ func _append_orb_to_line_edit(le: LineEdit) -> void:
 	if not _can_add_orb(le, t):
 		return
 
+	_push_undo_snapshot("Adicionar orbe")
+	var prev_suppress := _suppress_undo_push
+	_suppress_undo_push = true
+
 	var val = line_edit_value.text.strip_edges()
 	if val.is_empty():
 		val = "0"
@@ -969,6 +1016,7 @@ func _append_orb_to_line_edit(le: LineEdit) -> void:
 			le.text = current + ", " + orb_str
 	
 	_trigger_ui_save()
+	_suppress_undo_push = prev_suppress
 	_update_preview_grids()
 
 func _can_add_orb(le: LineEdit, type_id: int) -> bool:
@@ -1194,11 +1242,18 @@ func _on_preview_slot_gui_input(event: InputEvent, slot: Node, is_mochila: bool)
 					break
 			
 			if idx_to_remove != -1:
+				_push_undo_snapshot("Remover orbe")
+				var prev_suppress := _suppress_undo_push
+				_suppress_undo_push = true
 				parts.remove_at(idx_to_remove)
 				le.text = ",".join(PackedStringArray(parts))
 				_trigger_ui_save()
+				_suppress_undo_push = prev_suppress
 				_update_preview_grids()
 			elif not is_mochila and ui_elements.has("spin_rnd_pool") and ui_elements.spin_rnd_pool.value > 0:
+				_push_undo_snapshot("Remover orbe")
+				var prev_suppress2 := _suppress_undo_push
+				_suppress_undo_push = true
 				var current_bancada: Array[String] = []
 				var pool_grid = preview_bancada.grid_container
 				for s in pool_grid.get_children():
@@ -1217,6 +1272,7 @@ func _on_preview_slot_gui_input(event: InputEvent, slot: Node, is_mochila: bool)
 				le.text = ",".join(PackedStringArray(current_bancada))
 				ui_elements.spin_rnd_pool.value = 0
 				_trigger_ui_save()
+				_suppress_undo_push = prev_suppress2
 				_update_preview_grids()
 
 
@@ -1248,12 +1304,155 @@ func _parse_csv_to_array(csv: String) -> Array[String]:
 
 func _trigger_ui_save() -> void:
 	if _is_updating_ui or _active_phase_step == null: return
+	_push_undo_snapshot("Alterar configuração da fase")
 	_apply_ui_to_step(_active_phase_step)
 	if _active_phase_parent_file != "":
 		file_manager.save_sequence(_active_phase_parent_file, file_manager.sequences[_active_phase_parent_file])
 		_update_sequence_achievements_ui(_active_phase_parent_file)
 	_refresh_selected_phase_label()
 	_show_phase_editor(_active_phase_step)
+
+
+func _capture_editor_snapshot(action_label: String) -> Dictionary:
+	var seq_copies: Dictionary = {}
+	for f in file_manager.sequences.keys():
+		var seq_obj := file_manager.sequences[f] as PhaseSequenceList
+		if seq_obj != null:
+			seq_copies[f] = seq_obj.duplicate(true)
+
+	var sel_file := ""
+	var sel_phase_idx := -1
+	var sel := tree.get_selected()
+	if sel != null:
+		var meta = sel.get_metadata(0)
+		if meta is Dictionary:
+			if meta.get("type", "") == "phase":
+				sel_file = str(meta.get("parent_file", ""))
+				sel_phase_idx = sel.get_index()
+			elif meta.get("type", "") == "sequence":
+				sel_file = str(meta.get("file", ""))
+
+	return {
+		"label": action_label,
+		"sequences": seq_copies,
+		"selected_file": sel_file,
+		"selected_phase_idx": sel_phase_idx,
+	}
+
+
+func _push_undo_snapshot(action_label: String, debounce_key: String = "") -> void:
+	if _is_updating_ui or _is_restoring_undo or _suppress_undo_push:
+		return
+	if debounce_key != "":
+		var now_ms := Time.get_ticks_msec()
+		if debounce_key == _last_text_undo_key and (now_ms - _last_text_undo_ms) < 1200:
+			return
+		_last_text_undo_key = debounce_key
+		_last_text_undo_ms = now_ms
+	else:
+		_last_text_undo_key = ""
+
+	_undo_stack.append(_capture_editor_snapshot(action_label))
+	if _undo_stack.size() > MAX_UNDO_STEPS:
+		_undo_stack.pop_front()
+	_update_undo_button_state()
+
+
+func _update_undo_button_state() -> void:
+	if btn_desfazer == null:
+		return
+	if _undo_stack.is_empty():
+		btn_desfazer.disabled = true
+		btn_desfazer.tooltip_text = "Nada para desfazer (Ctrl+Z)"
+	else:
+		var top_lbl := str(_undo_stack[_undo_stack.size() - 1].get("label", "última alteração"))
+		btn_desfazer.disabled = false
+		btn_desfazer.tooltip_text = "Desfazer: %s (Ctrl+Z)" % top_lbl
+
+
+func _rebuild_tree_from_manager() -> void:
+	for c in _root.get_children():
+		c.free()
+	var keys := file_manager.get_ordered_sequence_names()
+	for file_name in keys:
+		_add_sequence_to_tree(file_name, file_manager.sequences[file_name])
+
+
+func _reselect_by_file_and_index(target_file: String, phase_idx: int) -> void:
+	if target_file.is_empty():
+		_show_empty()
+		return
+	for c in _root.get_children():
+		var m = c.get_metadata(0)
+		if m and m.type == "sequence" and m.file == target_file:
+			if phase_idx >= 0 and phase_idx < c.get_child_count():
+				var p_item: TreeItem = c.get_child(phase_idx)
+				p_item.select(0)
+				_selected_item = p_item
+				_active_phase_parent_file = target_file
+				_active_phase_step = p_item.get_metadata(0).step
+				_show_phase_editor(_active_phase_step)
+			else:
+				c.select(0)
+				_selected_item = c
+				_active_phase_step = null
+				_active_phase_parent_file = ""
+				_show_sequence_editor(target_file)
+			return
+	_show_empty()
+
+
+func _restore_sequences_from_snapshot(snap: Dictionary) -> void:
+	_is_restoring_undo = true
+	_is_updating_ui = true
+	_active_phase_step = null
+	_active_phase_parent_file = ""
+
+	var snap_seqs: Dictionary = snap.get("sequences", {})
+	var existing_files: Array = file_manager.sequences.keys().duplicate()
+	for f in existing_files:
+		if not snap_seqs.has(f):
+			file_manager.delete_sequence(f)
+
+	for f in snap_seqs.keys():
+		var seq_copy := (snap_seqs[f] as PhaseSequenceList).duplicate(true) as PhaseSequenceList
+		if seq_copy != null:
+			file_manager.sequences[f] = seq_copy
+			file_manager.save_sequence(f, seq_copy)
+
+	_rebuild_tree_from_manager()
+	_reselect_by_file_and_index(str(snap.get("selected_file", "")), int(snap.get("selected_phase_idx", -1)))
+
+	_is_updating_ui = false
+	_is_restoring_undo = false
+	_last_text_undo_key = ""
+	_update_undo_button_state()
+	_set_status("Desfeito: " + str(snap.get("label", "última alteração")))
+
+
+func _on_btn_desfazer_pressed() -> void:
+	if _undo_stack.is_empty():
+		return
+	var snap: Dictionary = _undo_stack.pop_back()
+	_restore_sequences_from_snapshot(snap)
+
+
+func _on_btn_refazer_seq_inicial_pressed() -> void:
+	var prev_suppress := _suppress_undo_push
+	_suppress_undo_push = true
+	_flush_active_phase_editor()
+	_suppress_undo_push = prev_suppress
+
+	_push_undo_snapshot("Refazer Sequência Inicial")
+
+	_is_updating_ui = true
+	_active_phase_step = null
+	_active_phase_parent_file = ""
+	file_manager.restore_base_sequence()
+	_rebuild_tree_from_manager()
+	_reselect_by_file_and_index(SequenceFileManager.DEFAULT_PLAY_SEQUENCE_FILE, -1)
+	_is_updating_ui = false
+	_set_status("Sequência inicial restaurada (14 fases originais).")
 
 func _show_dialog(title: String, text: String) -> void:
 	# AcceptDialog como filho do editor ficava limitado ao painel esquerdo (~250px) e cortava o texto.
@@ -1556,6 +1755,7 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 		seq_list.steps.append(step)
 	if seq_list.steps.is_empty():
 		return {"ok": false, "error": "CSV sem fases válidas.", "file_name": ""}
+	_push_undo_snapshot("Importar sequência")
 	var base_name = "Seq_Importada"
 	var idx = 1
 	var file_name = base_name + ".tres"

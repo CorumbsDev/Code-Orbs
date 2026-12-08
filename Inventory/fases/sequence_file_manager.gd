@@ -6,10 +6,14 @@ const SEQUENCES_DIR = "user://sequences"
 const DEFAULT_PLAY_SEQUENCE_FILE := "Sequencia_Base.tres"
 ## Sequência base embutida (plano de aula — 14 fases) copiada na primeira vez que o app é aberto.
 const BUNDLED_PEDAGOGICAL_SEQUENCE := "res://Inventory/fases/scenarios/sequencia_base.tres"
+## Sequência compacta embutida (fases 2, 4, 10, 12 e 14) disponibilizada automaticamente no Criador de Fases.
+const COMPACT_SEQUENCE_FILE := "Sequencia_2_4_10_12_14.tres"
+const BUNDLED_COMPACT_SEQUENCE := "res://Inventory/fases/scenarios/sequencia_resumida_2_4_10_12_14.tres"
 ## Versão empacotada da sequência base; incremente ou edite sequencia_base.tres para atualizar automaticamente user://sequences/.
 const BUNDLED_SEQUENCE_VERSION := 15
 ## Marcador que garante que, na primeira abertura do app em qualquer PC ou nova versão, a Sequencia_Base seja atualizada com os guias de introdução.
 const BASE_SEQUENCE_INIT_MARKER := "user://sequences/.base_sequence_v14_pedagogical_intro_v6"
+const COMPACT_SEQUENCE_INIT_MARKER := "user://sequences/.compact_seq_2_4_10_12_14_v1"
 var sequences: Dictionary = {}
 
 func _init() -> void:
@@ -62,9 +66,37 @@ func _ensure_first_run_base_sequence() -> void:
 		f.store_string(sig + "\n")
 		f.close()
 
+func _ensure_first_run_compact_sequence() -> void:
+	var target_path := SEQUENCES_DIR + "/" + COMPACT_SEQUENCE_FILE
+	if FileAccess.file_exists(COMPACT_SEQUENCE_INIT_MARKER):
+		return
+	var bundled := load(BUNDLED_COMPACT_SEQUENCE) as PhaseSequenceList
+	if bundled == null or bundled.steps.is_empty():
+		return
+	var to_save := bundled.duplicate(true) as PhaseSequenceList
+	var err := ResourceSaver.save(to_save, target_path)
+	if err != OK:
+		push_warning("Não foi possível salvar %s (%s)." % [target_path, error_string(err)])
+	var f := FileAccess.open(COMPACT_SEQUENCE_INIT_MARKER, FileAccess.WRITE)
+	if f:
+		f.store_string("v1\n")
+		f.close()
+
+func restore_base_sequence() -> PhaseSequenceList:
+	var seq := _create_base_sequence(DEFAULT_PLAY_SEQUENCE_FILE)
+	var sig := _bundled_sequence_signature()
+	var f := FileAccess.open(BASE_SEQUENCE_INIT_MARKER, FileAccess.WRITE)
+	if f:
+		f.store_string(sig + "\n")
+		f.close()
+	return seq
+
 func get_ordered_sequence_names() -> Array:
 	var keys := sequences.keys()
 	keys.sort()
+	if keys.has(COMPACT_SEQUENCE_FILE):
+		keys.erase(COMPACT_SEQUENCE_FILE)
+		keys.push_front(COMPACT_SEQUENCE_FILE)
 	if keys.has(DEFAULT_PLAY_SEQUENCE_FILE):
 		keys.erase(DEFAULT_PLAY_SEQUENCE_FILE)
 		keys.push_front(DEFAULT_PLAY_SEQUENCE_FILE)
@@ -73,6 +105,7 @@ func get_ordered_sequence_names() -> Array:
 func load_all_sequences() -> Dictionary:
 	sequences.clear()
 	_ensure_first_run_base_sequence()
+	_ensure_first_run_compact_sequence()
 	var dir = DirAccess.open(SEQUENCES_DIR)
 	if dir:
 		dir.list_dir_begin()

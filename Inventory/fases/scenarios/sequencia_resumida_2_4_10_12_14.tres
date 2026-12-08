@@ -1,0 +1,249 @@
+[gd_resource type="Resource" script_class="PhaseSequenceList" load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://Inventory/fases/phase_sequence_list.gd" id="1_list"]
+[ext_resource type="Script" path="res://Inventory/fases/phase_sequence_step.gd" id="2_step"]
+[ext_resource type="Script" path="res://Inventory/fases/phase_config.gd" id="3_mochila"]
+[ext_resource type="Script" path="res://Inventory/fases/type_box_phase_config.gd" id="4_typebox"]
+[ext_resource type="Script" path="res://Inventory/fases/raw_knapsack_phase_config.gd" id="5_raw"]
+
+[sub_resource type="Resource" id="cfg_2"]
+script = ExtResource("4_typebox")
+capacity_bytes = 64
+slot_bytes = 4
+initial_raw_values = PackedStringArray("5", "-18", "5.0", "0.25", "0.0", "10.5")
+randomize_values = false
+box_slot_count = 1
+slots_int = 1
+slots_float = 1
+slots_short = 1
+slots_double = 1
+slots_fp8 = 1
+slots_fp16 = 1
+grid_rows = 6
+max_int_per_row = 1
+max_float_per_row = 1
+max_short_per_row = 1
+max_double_per_row = 1
+max_fp8_per_row = 1
+max_fp16_per_row = 1
+allow_int = true
+allow_short = true
+allow_float = true
+allow_double = true
+allow_fp8 = true
+allow_fp16 = true
+fp8_exp_bits = 4
+fp8_mant_bits = 3
+fp16_exp_bits = 5
+fp16_mant_bits = 10
+star2_max_moves = 0
+star3_best_solution_csv = ""
+use_byte_limit = false
+expected_solution_types = PackedStringArray()
+
+[sub_resource type="Resource" id="step_2"]
+script = ExtResource("2_step")
+kind = 2
+config_type_box = SubResource("cfg_2")
+use_custom_tutorial = true
+custom_tutorial_title = "Tipos de Dados"
+custom_tutorial_text = "Você já sabe separar inteiros de números com ponto decimal, mas já reparou como a programação tem vários nomes diferentes para guardar números? Isso acontece porque \"inteiro\" e \"ponto flutuante\" não são tipos únicos, mas famílias com diferentes tamanhos e cores na memória.
+
+Os 6 Orbes na bancada são os mesmos de antes ([b]5[/b], [b]-18[/b], [b]5.0[/b], [b]0.25[/b], [b]0.0[/b] e [b]10.5[/b]), mas agora você tem 6 caixas diferentes à esquerda: [b]short int[/b], [b]int[/b], [b]fp8[/b], [b]fp16[/b], [b]float[/b] e [b]double[/b]. Desta vez, cada caixa tem espaço para apenas [b]1 Orbe[/b] e se fecha assim que é preenchida.
+
+Distribua os 2 inteiros e os 4 decimais entre todas as caixas para avançar. Repare em como cada tipo veste o Orbe com uma cor própria — já na próxima fase, você vai descobrir o peso real que cada uma dessas cores ocupa na memória!"
+
+[sub_resource type="Resource" id="cfg_4"]
+script = ExtResource("3_mochila")
+capacity_bytes = 8
+slot_bytes = 1
+grid_columns = 4
+backpack_slot_count = 8
+pool_slot_count = 24
+pool_grid_columns = 8
+spawn_int_min = 1
+spawn_int_max = 10
+initial_backpack_items = PackedStringArray()
+initial_backpack_csv = "15000_i, 50000_i, 32000_i"
+initial_pool_items = PackedStringArray()
+random_pool = PackedStringArray()
+min_bytes_random_pool = 0
+use_converter = false
+allow_float = false
+allow_double = false
+allow_short = true
+allow_fp8 = false
+allow_fp16 = false
+allow_calc = false
+calc_max_uses = 1
+fp8_exp_bits = 4
+fp8_mant_bits = 3
+fp16_exp_bits = 5
+fp16_mant_bits = 10
+allow_fp_customization = false
+respect_tool_flags = true
+allow_inspector = true
+fixed_pool_only = true
+win_mode = 0
+penalize_truncation_and_overflow = true
+forbid_underflow_zero = false
+forbid_overflow_inf = true
+error_tolerance_rel = 0.01
+required_values_csv = ""
+star2_max_moves = 0
+star3_best_solution_csv = "15000_s, 32000_s, 50000_i"
+
+[sub_resource type="Resource" id="step_4"]
+script = ExtResource("2_step")
+kind = 0
+config_mochila = SubResource("cfg_4")
+use_custom_tutorial = true
+custom_tutorial_title = "Agora Explodiu"
+custom_tutorial_text = "Na fase anterior, encolher números para [b]short int[/b] (2 bytes) salvou espaço na sua Mochila. Mas por que não guardamos todos os números inteiros do mundo em apenas 2 bytes? Porque menos bits também significam um limite muito menor para o valor que cabe ali dentro!
+
+Na bancada estão três Orbes do tipo [b]int[/b] (4 bytes cada): [b]15.000[/b], [b]50.000[/b] e [b]32.000[/b], somando 12 bytes para uma Mochila de apenas [b]8 bytes[/b].
+
+Com seus 16 bits, o tipo [b]short int[/b] só consegue contar até [b]32.767[/b]. Experimente levar os Orbes ao [b]Conversor[/b] e observe no [b]Inspecionador[/b] o que acontece quando um valor ultrapassa essa barreira: ocorre um [b]Overflow[/b] (estouro de capacidade), invadindo o bit de sinal! O Orbe muda na hora e ganha uma marca vermelha de aviso. Descubra quais Orbes podem encolher com segurança para 2 bytes e qual deles precisa continuar ocupando 4 bytes."
+
+[sub_resource type="Resource" id="cfg_10"]
+script = ExtResource("3_mochila")
+capacity_bytes = 5
+slot_bytes = 1
+grid_columns = 4
+backpack_slot_count = 5
+pool_slot_count = 24
+pool_grid_columns = 8
+spawn_int_min = 1
+spawn_int_max = 10
+initial_backpack_items = PackedStringArray()
+initial_backpack_csv = "1.5_fp16, 2.25_fp16, 0.5_fp16, 0.00008_fp16"
+initial_pool_items = PackedStringArray()
+random_pool = PackedStringArray()
+min_bytes_random_pool = 0
+use_converter = false
+allow_float = false
+allow_double = false
+allow_short = false
+allow_fp8 = true
+allow_fp16 = true
+allow_calc = false
+calc_max_uses = 1
+fp8_exp_bits = 4
+fp8_mant_bits = 3
+fp16_exp_bits = 5
+fp16_mant_bits = 10
+allow_fp_customization = false
+respect_tool_flags = true
+allow_inspector = true
+fixed_pool_only = true
+win_mode = 0
+penalize_truncation_and_overflow = true
+forbid_underflow_zero = true
+forbid_overflow_inf = true
+error_tolerance_rel = 0.01
+required_values_csv = ""
+star2_max_moves = 0
+star3_best_solution_csv = "1.5_fp8, 2.25_fp8, 0.5_fp8, 0.00008_fp16"
+
+[sub_resource type="Resource" id="step_10"]
+script = ExtResource("2_step")
+kind = 0
+config_mochila = SubResource("cfg_10")
+use_custom_tutorial = true
+custom_tutorial_title = "O Abismo do Underflow"
+custom_tutorial_text = "Você já viu números explodirem quando são grandes demais para o tipo ([b]Overflow[/b]). Agora vai conhecer o perigo oposto: o [b]Underflow[/b], que acontece quando uma fração é tão pequenininha e próxima de zero que o tipo de dado não consegue representá-la e colapsa seu valor para [b]0.0[/b]!
+
+Para testar esse limite, o Conversor liberou o Orbe branco [b]FP8[/b] ([b]1 byte[/b]), um formato ultracompacto que conta com apenas [b]4 bits de Expoente[/b] e [b]3 bits de Mantissa[/b].
+
+Na bancada há quatro Orbes em [b]fp16[/b] ([b]1.5[/b], [b]2.25[/b], [b]0.5[/b] e [b]0.00008[/b]) para uma Mochila minúscula de [b]5 bytes[/b]. Reduza para [b]fp8[/b] tudo o que for seguro para economizar espaço, mas cuidado: nesta fase é proibido deixar qualquer Orbe zerar por Underflow!"
+
+[sub_resource type="Resource" id="cfg_12"]
+script = ExtResource("3_mochila")
+capacity_bytes = 15
+slot_bytes = 1
+grid_columns = 4
+backpack_slot_count = 15
+pool_slot_count = 36
+pool_grid_columns = 8
+spawn_int_min = 1
+spawn_int_max = 10
+initial_backpack_items = PackedStringArray()
+initial_backpack_csv = "40000_i, 16777216.0_f, 1.0_f, 0.0005_d, 1.5_d"
+initial_pool_items = PackedStringArray()
+random_pool = PackedStringArray()
+min_bytes_random_pool = 0
+use_converter = true
+allow_float = true
+allow_double = true
+allow_short = true
+allow_fp8 = true
+allow_fp16 = true
+allow_calc = true
+calc_max_uses = 1
+fp8_exp_bits = 4
+fp8_mant_bits = 3
+fp16_exp_bits = 5
+fp16_mant_bits = 10
+allow_fp_customization = false
+respect_tool_flags = true
+allow_inspector = true
+fixed_pool_only = true
+win_mode = 0
+penalize_truncation_and_overflow = true
+forbid_underflow_zero = true
+forbid_overflow_inf = true
+error_tolerance_rel = 0.01
+required_values_csv = "40000,16777217,0.0005,1.5"
+star2_max_moves = 0
+star3_best_solution_csv = ""
+
+[sub_resource type="Resource" id="step_12"]
+script = ExtResource("2_step")
+kind = 0
+config_mochila = SubResource("cfg_12")
+use_custom_tutorial = true
+custom_tutorial_title = "O Mestre dos Dados"
+custom_tutorial_text = "Chegou o desafio final da Mochila com todo o seu arsenal liberado! Você tem cinco Orbes na bancada e precisa entregar quatro resultados finais ocupando exatamente os [b]15 bytes[/b] da Mochila.
+
+O [b]40.000[/b] já nasceu como [b]int[/b] e não cabe em um short, então deixe-o como está. Já na soma de [b]16.777.216.0 + 1.0[/b], experimente observar um fenômeno novo: se você somá-los direto como [b]float[/b], ocorre a [b]Absorção de Mantissa[/b] — o [b]+ 1.0[/b] é completamente engolido porque os 23 bits do float não alcançam essa diferença, então promova um deles com o [b]Conversor[/b] antes de calcular! Atenção: a Calculadora só tem [b]1 uso[/b] nesta fase.
+
+Por fim, comprima o [b]0.0005[/b] sem deixá-lo cair em Underflow para [b]0.0[/b] e coloque o [b]1.5[/b] na menor fôrma possível para fechar a conta nos 15 bytes cravados!"
+
+[sub_resource type="Resource" id="cfg_14"]
+script = ExtResource("5_raw")
+capacity_bytes = 13
+slot_bytes = 4
+grid_columns = 4
+backpack_slot_count = 4
+pool_slot_count = 18
+pool_grid_columns = 6
+initial_raw_values = PackedStringArray("17", "-40000", "0.25", "0.0078125", "3.14159")
+randomize_values = false
+allow_int = true
+allow_short = true
+allow_float = true
+allow_double = true
+allow_fp8 = true
+allow_fp16 = true
+fp8_exp_bits = 4
+fp8_mant_bits = 3
+fp16_exp_bits = 5
+fp16_mant_bits = 10
+star2_max_moves = 0
+star3_best_solution_csv = ""
+
+[sub_resource type="Resource" id="step_14"]
+script = ExtResource("2_step")
+kind = 3
+config_raw_mochila = SubResource("cfg_14")
+use_custom_tutorial = true
+custom_tutorial_title = "O Arquiteto de Sistema"
+custom_tutorial_text = "Este é o seu teste de formatura como Arquiteto de Sistema! Na bancada estão cinco valores brutos de naturezas totalmente diferentes ([b]17[/b], [b]-40.000[/b], [b]0.25[/b], [b]0.0078125[/b] e [b]3.14159[/b]), e você dispõe de exatamente [b]13 bytes[/b] na Mochila.
+
+Todas as seis [b]Estações de Tipagem[/b] estão abertas ([b]short int[/b], [b]int[/b], [b]fp8[/b], [b]fp16[/b], [b]float[/b] e [b]double[/b]), mas elas bloqueiam imediatamente qualquer escolha que provoque estouro, zeramento por underflow ou perda de precisão.
+
+Analise cada número com calma: descubra qual dos dois inteiros cabe em 2 bytes ([b]short[/b]) e qual ultrapassa o limite de [b]-32.768[/b] exigindo 4 bytes ([b]int[/b]); depois, veja qual decimal é simples o bastante para morar em 1 byte ([b]fp8[/b]), qual precisa de [b]fp16[/b] (2 bytes) para não virar zero e qual exige os 23 bits de mantissa de um [b]float[/b] (4 bytes). Encontre o tipo ideal para cada um e feche os 13 bytes com perfeição!"
+
+[resource]
+script = ExtResource("1_list")
+steps = Array[ExtResource("2_step")]([SubResource("step_2"), SubResource("step_4"), SubResource("step_10"), SubResource("step_12"), SubResource("step_14")])
