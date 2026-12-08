@@ -140,6 +140,8 @@ func setup_export(payload: String, texture: ImageTexture, _info: String = "") ->
 	if btn_copy:
 		btn_copy.text = "Copiar Código"
 		btn_copy.visible = true
+	if OS.has_feature("web"):
+		WebClipboardHelper.set_web_paste_listener_active(false)
 
 
 func setup_import() -> void:
@@ -169,12 +171,17 @@ func setup_import() -> void:
 		btn_import.visible = true
 	if btn_copy:
 		btn_copy.visible = false
+	if OS.has_feature("web"):
+		WebClipboardHelper.set_web_paste_listener_active(true)
+		set_process(true)
 	call_deferred("_try_start_in_game_camera")
 
 
 func _on_visibility_changed() -> void:
 	if not visible:
 		_stop_camera()
+		if OS.has_feature("web"):
+			WebClipboardHelper.set_web_paste_listener_active(false)
 
 
 func _try_start_in_game_camera() -> void:
@@ -302,7 +309,8 @@ func _start_web_in_game_camera() -> void:
 
 func _stop_camera() -> void:
 	_camera_active = false
-	set_process(false)
+	if not (OS.has_feature("web") and visible and _mode == "import"):
+		set_process(false)
 	if _active_feed != null:
 		_active_feed.feed_is_active = false
 		_active_feed = null
@@ -335,6 +343,13 @@ func _process(delta: float) -> void:
 	if not visible or _mode != "import":
 		set_process(false)
 		return
+	if OS.has_feature("web"):
+		var pasted := WebClipboardHelper.consume_web_paste_event().strip_edges()
+		if not pasted.is_empty():
+			if payload_edit:
+				payload_edit.text = pasted
+			if status_label:
+				status_label.text = "Código colado via Ctrl+V! Clique em «Importar» para concluir."
 	_poll_accum += delta
 	if _poll_accum < 0.14:
 		return
@@ -381,10 +396,17 @@ func _on_qr_code_detected(scanned_text: String) -> void:
 
 
 func _on_paste_pressed() -> void:
-	var clip: String = DisplayServer.clipboard_get().strip_edges()
-	if clip.is_empty():
+	WebClipboardHelper.request_paste(self, _on_paste_clipboard_ready)
+
+
+func _on_paste_clipboard_ready(clip_raw: String, ok: bool) -> void:
+	var clip: String = clip_raw.strip_edges()
+	if not ok or clip.is_empty():
 		if status_label:
-			status_label.text = "Nada encontrado no Ctrl+C (área de transferência vazia)."
+			if OS.has_feature("web"):
+				status_label.text = "Use Ctrl+V na caixa de texto abaixo ou clique aqui após permitir o acesso à área de transferência."
+			else:
+				status_label.text = "Nada encontrado no Ctrl+C (área de transferência vazia)."
 		return
 	if payload_edit:
 		payload_edit.text = clip
@@ -398,7 +420,7 @@ func _on_copy_pressed() -> void:
 		if status_label:
 			status_label.text = "Nada para copiar."
 		return
-	DisplayServer.clipboard_set(t)
+	WebClipboardHelper.copy_text(t)
 	if status_label:
 		status_label.text = "Código copiado para a área de transferência!"
 	if btn_copy:

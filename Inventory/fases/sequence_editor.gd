@@ -99,6 +99,10 @@ var _last_text_undo_key: String = ""
 var preview_mochila: Node = null
 var preview_bancada: Node = null
 var _qr_dialog: AcceptDialog = null
+var _csv_import_layer: CanvasLayer = null
+var _csv_import_edit: TextEdit = null
+var _csv_import_status: Label = null
+var _csv_web_polling: bool = false
 
 func _ready() -> void:
 	if btn_add_pool and not btn_add_pool.pressed.is_connected(_on_btn_add_pool_pressed):
@@ -167,8 +171,37 @@ func _ready() -> void:
 	
 	_apply_editor_button_icons()
 	_update_undo_button_state()
+	set_process(false)
 	PanelArtLoader.skin_all_buttons(self)
 	PanelArtLoader.apply_background(self)
+
+
+func _exit_tree() -> void:
+	if _csv_web_polling:
+		_csv_web_polling = false
+		WebClipboardHelper.set_web_paste_listener_active(false)
+		WebClipboardHelper.close_web_textarea_overlay()
+
+
+func _process(_delta: float) -> void:
+	if not _csv_web_polling:
+		set_process(false)
+		return
+	var pasted := WebClipboardHelper.consume_web_paste_event()
+	if not pasted.is_empty() and _csv_import_edit != null:
+		_csv_import_edit.text = pasted
+		if _csv_import_status:
+			_csv_import_status.text = "CSV colado via Ctrl+V! Clique em «Importar»."
+	var dom_res := WebClipboardHelper.poll_web_textarea_overlay()
+	var state := str(dom_res.get("state", "none"))
+	if state == "confirmed":
+		var txt := str(dom_res.get("text", ""))
+		if _csv_import_edit != null:
+			_csv_import_edit.text = txt
+		_try_import_from_csv_dialog(txt)
+	elif state == "cancelled":
+		if _csv_import_status:
+			_csv_import_status.text = "Cole o texto CSV abaixo (Ctrl+V) e clique em «Importar»."
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1594,9 +1627,20 @@ func _build_sequence_csv(seq_list: PhaseSequenceList) -> String:
 
 
 func _import_sequence_from_csv(csv_str: String) -> Dictionary:
-	var lines = csv_str.split("\n")
+	var normalized := csv_str.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
+	if normalized.begins_with("\ufeff"):
+		normalized = normalized.substr(1).strip_edges()
+	var lines := normalized.split("\n")
+	var start_idx := 1
+	for k in range(lines.size()):
+		var candidate := lines[k].strip_edges()
+		if candidate.begins_with("\ufeff"):
+			candidate = candidate.substr(1).strip_edges()
+		if candidate.begins_with("KIND,"):
+			start_idx = k + 1
+			break
 	var seq_list = PhaseSequenceList.new()
-	for i in range(1, lines.size()):
+	for i in range(start_idx, lines.size()):
 		var line = lines[i].strip_edges()
 		if line == "":
 			continue
@@ -1776,19 +1820,250 @@ func _on_btn_export_csv_pressed() -> void:
 		_show_dialog("Exportar CSV", "Selecione uma sequência (ou uma fase dela) para exportar.")
 		return
 	var csv_str := _build_sequence_csv(seq_list)
-	DisplayServer.clipboard_set(csv_str)
+	WebClipboardHelper.copy_text(csv_str)
 	_show_dialog("Exportar CSV", "Sequência copiada para a área de transferência.\nCole com Ctrl+V onde quiser.")
 
 
 func _on_btn_import_csv_pressed() -> void:
-	var csv_str = DisplayServer.clipboard_get().strip_edges()
-	if csv_str == "" or not csv_str.begins_with("KIND,"):
-		_show_dialog("Erro de Importação", "Nenhum CSV válido encontrado na área de transferência.\nExporte antes ou cole um CSV que comece com KIND,")
+	if OS.has_feature("web"):
+		WebClipboardHelper.request_paste(self, _on_web_csv_clipboard_ready)
 		return
-	var result := _import_sequence_from_csv(csv_str)
+	var clip := DisplayServer.clipboard_get().strip_edges()
+	if _looks_like_sequence_csv(clip):
+		var result := _import_sequence_from_csv(clip)
+		if not result.get("ok", false):
+			_show_dialog("Erro de Importação", str(result.get("error", "?")))
+			return
+		_show_dialog("Sucesso", "Sequência importada: " + str(result.get("file_name", "")))
+		return
+	_open_csv_import_dialog(clip, "Nenhum CSV válido encontrado no Ctrl+C. Cole o CSV abaixo (começando com KIND,) e clique em «Importar».")
+
+
+func _looks_like_sequence_csv(txt: String) -> bool:
+	var t := txt.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
+	if t.begins_with("\ufeff"):
+		t = t.substr(1).strip_edges()
+	if t.is_empty():
+		return false
+	for ln in t.split("\n"):
+		var s := ln.strip_edges()
+		if s.begins_with("\ufeff"):
+			s = s.substr(1).strip_edges()
+		if s.begins_with("KIND,"):
+			return true
+	return false
+
+
+func _on_web_csv_clipboard_ready(clip_text: String, ok: bool) -> void:
+	var trimmed := clip_text.strip_edges()
+	if ok and _looks_like_sequence_csv(trimmed):
+		var result := _import_sequence_from_csv(trimmed)
+		if not result.get("ok", false):
+			_show_dialog("Erro de Importação", str(result.get("error", "?")))
+			return
+		_show_dialog("Sucesso", "Sequência importada: " + str(result.get("file_name", "")))
+		return
+	var msg := "O navegador bloqueou a leitura direta da área de transferência.\nPressione Ctrl+V aqui ou clique em «Colar via Navegador»."
+	if ok and not trimmed.is_empty():
+		msg = "O texto copiado não começa com KIND,. Confira ou cole o CSV abaixo e clique em «Importar»."
+	_open_csv_import_dialog(trimmed, msg)
+
+
+func _ensure_csv_import_dialog() -> void:
+	if _csv_import_layer != null and is_instance_valid(_csv_import_layer):
+		return
+
+	_csv_import_layer = CanvasLayer.new()
+	_csv_import_layer.layer = 120
+	_csv_import_layer.visible = false
+	add_child(_csv_import_layer)
+
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_csv_import_layer.add_child(root)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.08, 0.03, 0.05, 0.78)
+	dim.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_close_csv_import_dialog()
+	)
+	root.add_child(dim)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(720, 430)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE, 0)
+	panel.anchor_left = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -360
+	panel.offset_top = -215
+	panel.offset_right = 360
+	panel.offset_bottom = 215
+	var board_sb := StyleBoxFlat.new()
+	board_sb.bg_color = Color(0.50, 0.17, 0.25, 0.99)
+	board_sb.border_color = Color(0.12, 0.04, 0.06, 1.0)
+	board_sb.set_border_width_all(4)
+	board_sb.set_corner_radius_all(4)
+	panel.add_theme_stylebox_override("panel", board_sb)
+	root.add_child(panel)
+
+	var shell := VBoxContainer.new()
+	shell.add_theme_constant_override("separation", 0)
+	panel.add_child(shell)
+
+	var header := PanelContainer.new()
+	var hdr_sb := StyleBoxFlat.new()
+	hdr_sb.bg_color = Color(0.31, 0.10, 0.16, 1.0)
+	hdr_sb.border_color = Color(0.12, 0.04, 0.06, 1.0)
+	hdr_sb.border_width_bottom = 3
+	hdr_sb.content_margin_left = 14
+	hdr_sb.content_margin_right = 14
+	hdr_sb.content_margin_top = 8
+	hdr_sb.content_margin_bottom = 8
+	header.add_theme_stylebox_override("panel", hdr_sb)
+	shell.add_child(header)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Importar Sequência (CSV)"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 20)
+	title_lbl.add_theme_color_override("font_color", Color(0.99, 0.94, 0.84, 1.0))
+	title_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	title_lbl.add_theme_constant_override("outline_size", 3)
+	header.add_child(title_lbl)
+
+	var body_margin := MarginContainer.new()
+	body_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_margin.add_theme_constant_override("margin_left", 16)
+	body_margin.add_theme_constant_override("margin_right", 16)
+	body_margin.add_theme_constant_override("margin_top", 12)
+	body_margin.add_theme_constant_override("margin_bottom", 12)
+	shell.add_child(body_margin)
+
+	var body_vbox := VBoxContainer.new()
+	body_vbox.add_theme_constant_override("separation", 10)
+	body_margin.add_child(body_vbox)
+
+	_csv_import_status = Label.new()
+	_csv_import_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_csv_import_status.add_theme_font_size_override("font_size", 14)
+	_csv_import_status.add_theme_color_override("font_color", Color(0.96, 0.95, 0.94, 1.0))
+	_csv_import_status.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	_csv_import_status.add_theme_constant_override("outline_size", 3)
+	body_vbox.add_child(_csv_import_status)
+
+	_csv_import_edit = TextEdit.new()
+	_csv_import_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_csv_import_edit.custom_minimum_size = Vector2(0, 220)
+	_csv_import_edit.wrap_mode = TextEdit.LINE_WRAPPING_NONE
+	_csv_import_edit.placeholder_text = "KIND,CAPACITY,SLOTS_M,..."
+	var ed_sb := StyleBoxFlat.new()
+	ed_sb.bg_color = Color(0.22, 0.08, 0.12, 0.97)
+	ed_sb.border_color = Color(0.84, 0.56, 0.34, 0.95)
+	ed_sb.set_border_width_all(2)
+	ed_sb.set_corner_radius_all(3)
+	ed_sb.content_margin_left = 8
+	ed_sb.content_margin_right = 8
+	ed_sb.content_margin_top = 8
+	ed_sb.content_margin_bottom = 8
+	_csv_import_edit.add_theme_stylebox_override("normal", ed_sb)
+	_csv_import_edit.add_theme_stylebox_override("focus", ed_sb)
+	_csv_import_edit.add_theme_color_override("font_color", Color(0.96, 0.95, 0.94, 1.0))
+	body_vbox.add_child(_csv_import_edit)
+
+	var footer := PanelContainer.new()
+	var ftr_sb := hdr_sb.duplicate() as StyleBoxFlat
+	ftr_sb.border_width_bottom = 0
+	ftr_sb.border_width_top = 3
+	footer.add_theme_stylebox_override("panel", ftr_sb)
+	shell.add_child(footer)
+
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 10)
+	footer.add_child(btns)
+
+	var btn_paste := Button.new()
+	btn_paste.text = "Colar"
+	btn_paste.icon = UiIcons.get_icon("paste")
+	btn_paste.custom_minimum_size = Vector2(110, 38)
+	btn_paste.pressed.connect(func() -> void:
+		WebClipboardHelper.request_paste(self, func(txt: String, ok: bool) -> void:
+			if ok and not txt.strip_edges().is_empty():
+				_csv_import_edit.text = txt
+				_csv_import_status.text = "CSV colado! Clique em «Importar»."
+			else:
+				_csv_import_status.text = "Não foi possível ler automaticamente. Use Ctrl+V ou «Colar via Navegador»."
+		)
+	)
+	btns.add_child(btn_paste)
+
+	var btn_browser := Button.new()
+	btn_browser.text = "Colar via Navegador"
+	btn_browser.icon = UiIcons.get_icon("paste")
+	btn_browser.custom_minimum_size = Vector2(190, 38)
+	btn_browser.visible = OS.has_feature("web")
+	btn_browser.pressed.connect(func() -> void:
+		WebClipboardHelper.open_web_textarea_overlay("Importar Sequência (CSV)", "KIND,CAPACITY,SLOTS_M,...")
+	)
+	btns.add_child(btn_browser)
+
+	var btn_import := Button.new()
+	btn_import.text = "Importar"
+	btn_import.icon = UiIcons.get_icon("play")
+	btn_import.custom_minimum_size = Vector2(130, 38)
+	btn_import.pressed.connect(func() -> void:
+		_try_import_from_csv_dialog(_csv_import_edit.text)
+	)
+	btns.add_child(btn_import)
+
+	var btn_cancel := Button.new()
+	btn_cancel.text = "Cancelar"
+	btn_cancel.custom_minimum_size = Vector2(110, 38)
+	btn_cancel.pressed.connect(_close_csv_import_dialog)
+	btns.add_child(btn_cancel)
+
+	PanelArtLoader.skin_all_buttons(root)
+
+
+func _open_csv_import_dialog(initial_text: String = "", status_msg: String = "") -> void:
+	_ensure_csv_import_dialog()
+	_csv_import_edit.text = initial_text
+	_csv_import_status.text = status_msg if not status_msg.is_empty() else "Cole o texto CSV abaixo (Ctrl+V) e clique em «Importar»."
+	_csv_import_layer.visible = true
+	_csv_import_edit.grab_focus()
+	if OS.has_feature("web"):
+		_csv_web_polling = true
+		WebClipboardHelper.set_web_paste_listener_active(true)
+		set_process(true)
+
+
+func _close_csv_import_dialog() -> void:
+	_csv_web_polling = false
+	if OS.has_feature("web"):
+		WebClipboardHelper.set_web_paste_listener_active(false)
+		WebClipboardHelper.close_web_textarea_overlay()
+	set_process(false)
+	if _csv_import_layer != null and is_instance_valid(_csv_import_layer):
+		_csv_import_layer.visible = false
+
+
+func _try_import_from_csv_dialog(raw_csv: String) -> void:
+	var trimmed := raw_csv.strip_edges()
+	if not _looks_like_sequence_csv(trimmed):
+		if _csv_import_status:
+			_csv_import_status.text = "CSV inválido: o texto precisa conter a linha de cabeçalho começando com KIND,"
+		return
+	var result := _import_sequence_from_csv(trimmed)
 	if not result.get("ok", false):
-		_show_dialog("Erro de Importação", str(result.get("error", "?")))
+		if _csv_import_status:
+			_csv_import_status.text = "Erro de Importação: " + str(result.get("error", "?"))
 		return
+	_close_csv_import_dialog()
 	_show_dialog("Sucesso", "Sequência importada: " + str(result.get("file_name", "")))
 
 
