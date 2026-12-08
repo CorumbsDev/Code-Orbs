@@ -93,6 +93,11 @@ func _apply_game_theme() -> void:
 		payload_edit.add_theme_stylebox_override("focus", ed_sb)
 		payload_edit.add_theme_color_override("font_color", UI_TEXT_LIGHT)
 		payload_edit.add_theme_color_override("font_placeholder_color", Color(0.80, 0.72, 0.74, 0.75))
+		payload_edit.scroll_fit_content_height = false
+		payload_edit.scroll_fit_content_width = false
+		payload_edit.clip_contents = true
+		payload_edit.size_flags_vertical = Control.SIZE_FILL
+		payload_edit.add_theme_font_size_override("font_size", 13)
 
 	if status_label:
 		_style_game_label(status_label, 14, UI_TEXT_LIGHT)
@@ -102,6 +107,9 @@ func _apply_game_theme() -> void:
 	if ok_btn:
 		ok_btn.custom_minimum_size = Vector2(110, 36)
 		PanelArtLoader.apply_button_style(ok_btn)
+	for b in [btn_paste, btn_copy, btn_import, ok_btn]:
+		if b:
+			b.add_theme_font_size_override("font_size", 16)
 
 
 func _style_game_label(lbl: Label, font_size: int, col: Color) -> void:
@@ -119,8 +127,8 @@ func setup_export(payload: String, texture: ImageTexture, _info: String = "") ->
 	_mode = "export"
 	_payload = payload
 	title = "QR da Sequência"
-	min_size = Vector2i(360, 370)
-	size = Vector2i(360, 370)
+	min_size = Vector2i(380, 400)
+	size = Vector2i(380, 400)
 	if qr_frame:
 		qr_frame.visible = true
 	if qr_image:
@@ -149,19 +157,23 @@ func setup_import() -> void:
 	_mode = "import"
 	_payload = ""
 	title = "Importar via QR Code"
-	min_size = Vector2i(480, 340)
-	size = Vector2i(480, 340)
+	min_size = Vector2i(520, 360)
+	size = Vector2i(520, 370)
 	if qr_frame:
 		qr_frame.visible = false
 	if qr_image:
-		qr_image.custom_minimum_size = Vector2(210, 160)
+		qr_image.custom_minimum_size = Vector2(200, 140)
 		qr_image.texture = null
 		qr_image.visible = false
 	if payload_edit:
 		payload_edit.visible = true
 		payload_edit.text = ""
 		payload_edit.editable = true
+		payload_edit.scroll_fit_content_height = false
+		payload_edit.scroll_fit_content_width = false
+		payload_edit.size_flags_vertical = Control.SIZE_FILL
 		payload_edit.custom_minimum_size = Vector2(0, 110)
+		payload_edit.size.y = 110.0
 		payload_edit.placeholder_text = "Clique em «Colar Código» para colar o código do Ctrl+C (COB1:...)"
 	if status_label:
 		status_label.text = "Clique em «Colar Código» para pegar o código copiado (Ctrl+C) e depois em «Importar»."
@@ -204,9 +216,13 @@ func _try_start_in_game_camera() -> void:
 			if qr_frame:
 				qr_frame.visible = true
 			if qr_image:
+				qr_image.custom_minimum_size = Vector2(200, 140)
 				qr_image.texture = cam_tex
 				qr_image.visible = true
-			size = Vector2i(500, 480)
+			if payload_edit:
+				payload_edit.custom_minimum_size = Vector2(0, 84)
+				payload_edit.size.y = 84.0
+			size = Vector2i(520, 510)
 			_camera_active = true
 			if status_label:
 				status_label.text = "Aponte o QR Code para a câmera ou clique em «Colar Código» (Ctrl+C)."
@@ -370,8 +386,12 @@ func _process(delta: float) -> void:
 					if not qr_image.visible:
 						if qr_frame:
 							qr_frame.visible = true
+						qr_image.custom_minimum_size = Vector2(200, 140)
 						qr_image.visible = true
-						size = Vector2i(500, 480)
+						if payload_edit:
+							payload_edit.custom_minimum_size = Vector2(0, 84)
+							payload_edit.size.y = 84.0
+						size = Vector2i(520, 510)
 						if status_label:
 							status_label.text = "Aponte a câmera para o QR Code ou clique em «Colar Código» (Ctrl+C)."
 					qr_image.texture = ImageTexture.create_from_image(img)

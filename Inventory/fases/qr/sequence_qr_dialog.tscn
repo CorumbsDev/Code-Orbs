@@ -4,13 +4,15 @@
 
 [node name="SequenceQrDialog" type="AcceptDialog"]
 title = "QR da Sequência"
-size = Vector2i(360, 370)
+size = Vector2i(380, 400)
 visible = false
 wrap_controls = false
+resizable = true
 ok_button_text = "Fechar"
 script = ExtResource("1")
 
 [node name="Margin" type="MarginContainer" parent="."]
+clip_contents = true
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -56,10 +58,14 @@ stretch_mode = 5
 [node name="PayloadEdit" type="TextEdit" parent="Margin/VBox"]
 unique_name_in_owner = true
 visible = false
+clip_contents = true
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
-size_flags_vertical = 3
+size_flags_vertical = 1
+theme_override_font_sizes/font_size = 13
 wrap_mode = 1
+scroll_fit_content_height = false
+scroll_fit_content_width = false
 
 [node name="HBoxButtons" type="HBoxContainer" parent="Margin/VBox"]
 layout_mode = 2
@@ -74,7 +80,7 @@ text = "Colar Código"
 
 [node name="BtnCopyPayload" type="Button" parent="Margin/VBox/HBoxButtons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(210, 38)
+custom_minimum_size = Vector2(190, 38)
 layout_mode = 2
 text = "Copiar Código"
 
