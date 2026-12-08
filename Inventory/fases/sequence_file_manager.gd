@@ -14,6 +14,7 @@ const BUNDLED_SEQUENCE_VERSION := 15
 ## Marcador que garante que, na primeira abertura do app em qualquer PC ou nova versão, a Sequencia_Base seja atualizada com os guias de introdução.
 const BASE_SEQUENCE_INIT_MARKER := "user://sequences/.base_sequence_v14_pedagogical_intro_v6"
 const COMPACT_SEQUENCE_INIT_MARKER := "user://sequences/.compact_seq_2_4_10_12_14_v1"
+const ACTIVE_PLAY_SEQUENCE_MARKER := "user://sequences/.active_play_sequence"
 var sequences: Dictionary = {}
 
 func _init() -> void:
@@ -91,6 +92,41 @@ func restore_base_sequence() -> PhaseSequenceList:
 		f.close()
 	return seq
 
+func get_active_play_sequence_file() -> String:
+	if FileAccess.file_exists(ACTIVE_PLAY_SEQUENCE_MARKER):
+		var saved := FileAccess.get_file_as_string(ACTIVE_PLAY_SEQUENCE_MARKER).strip_edges()
+		if not saved.is_empty():
+			if sequences.has(saved) or (sequences.is_empty() and FileAccess.file_exists(SEQUENCES_DIR + "/" + saved)):
+				return saved
+	if sequences.has(DEFAULT_PLAY_SEQUENCE_FILE) or FileAccess.file_exists(SEQUENCES_DIR + "/" + DEFAULT_PLAY_SEQUENCE_FILE):
+		return DEFAULT_PLAY_SEQUENCE_FILE
+	if not sequences.is_empty():
+		var keys := sequences.keys()
+		keys.sort()
+		return str(keys[0])
+	return DEFAULT_PLAY_SEQUENCE_FILE
+
+
+func set_active_play_sequence_file(file_name: String) -> bool:
+	var target := file_name.strip_edges()
+	if target.is_empty():
+		return false
+	if not sequences.has(target) and not FileAccess.file_exists(SEQUENCES_DIR + "/" + target):
+		return false
+	_ensure_dir()
+	var f := FileAccess.open(ACTIVE_PLAY_SEQUENCE_MARKER, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(target + "\n")
+	f.close()
+	return true
+
+
+func clear_active_play_sequence_file() -> void:
+	if FileAccess.file_exists(ACTIVE_PLAY_SEQUENCE_MARKER):
+		DirAccess.remove_absolute(ACTIVE_PLAY_SEQUENCE_MARKER)
+
+
 func get_ordered_sequence_names() -> Array:
 	var keys := sequences.keys()
 	keys.sort()
@@ -100,6 +136,10 @@ func get_ordered_sequence_names() -> Array:
 	if keys.has(DEFAULT_PLAY_SEQUENCE_FILE):
 		keys.erase(DEFAULT_PLAY_SEQUENCE_FILE)
 		keys.push_front(DEFAULT_PLAY_SEQUENCE_FILE)
+	var active_file := get_active_play_sequence_file()
+	if keys.has(active_file):
+		keys.erase(active_file)
+		keys.push_front(active_file)
 	return keys
 
 func load_all_sequences() -> Dictionary:
@@ -132,6 +172,11 @@ func get_play_sequence() -> PhaseSequenceList:
 func _find_default_sequence() -> PhaseSequenceList:
 	if sequences.is_empty():
 		return null
+	var active_file := get_active_play_sequence_file()
+	if sequences.has(active_file):
+		var active_seq := sequences[active_file] as PhaseSequenceList
+		if active_seq != null and not active_seq.steps.is_empty():
+			return active_seq
 	if sequences.has(DEFAULT_PLAY_SEQUENCE_FILE):
 		return sequences[DEFAULT_PLAY_SEQUENCE_FILE] as PhaseSequenceList
 	var keys := get_ordered_sequence_names()
@@ -203,16 +248,22 @@ func save_sequence(file_name: String, seq: PhaseSequenceList) -> bool:
 	return true
 
 func delete_sequence(file_name: String) -> void:
+	var was_active := (file_name == get_active_play_sequence_file())
 	var path = SEQUENCES_DIR + "/" + file_name
 	if DirAccess.dir_exists_absolute(SEQUENCES_DIR) and FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 	sequences.erase(file_name)
+	if was_active:
+		clear_active_play_sequence_file()
 
 func rename_sequence(old_file: String, new_file: String) -> bool:
 	if not sequences.has(old_file) or sequences.has(new_file):
 		return false
+	var was_active := (old_file == get_active_play_sequence_file())
 	var seq = sequences[old_file]
 	sequences.erase(old_file)
 	sequences[new_file] = seq
 	var err = DirAccess.rename_absolute(SEQUENCES_DIR + "/" + old_file, SEQUENCES_DIR + "/" + new_file)
+	if err == OK and was_active:
+		set_active_play_sequence_file(new_file)
 	return err == OK

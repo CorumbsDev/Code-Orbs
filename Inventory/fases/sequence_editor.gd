@@ -5,6 +5,7 @@ const QR_DIALOG_SCENE := preload("res://Inventory/fases/qr/sequence_qr_dialog.ts
 @onready var tree: Tree = $Panel/VBoxContainer/HSplitContainer/LeftPanel/Tree
 @onready var btn_desfazer: Button = $Panel/VBoxContainer/Header/TitleRow/BtnDesfazer
 @onready var btn_refazer_seq_inicial: Button = $Panel/VBoxContainer/Header/TitleRow/BtnRefazerSeqInicial
+@onready var btn_definir_principal: Button = $Panel/VBoxContainer/Header/ActionsRow/BtnDefinirPrincipal
 @onready var empty_label: Label = $Panel/VBoxContainer/HSplitContainer/RightPanel/VBoxContainer/EmptyLabel
 @onready var sequence_editor_ui: VBoxContainer = $Panel/VBoxContainer/HSplitContainer/RightPanel/VBoxContainer/SequenceEditor
 @onready var phase_editor_ui: HSplitContainer = $Panel/VBoxContainer/HSplitContainer/RightPanel/VBoxContainer/PhaseEditor
@@ -171,6 +172,7 @@ func _ready() -> void:
 	
 	_apply_editor_button_icons()
 	_update_undo_button_state()
+	_refresh_principal_ui()
 	set_process(false)
 	PanelArtLoader.skin_all_buttons(self)
 	PanelArtLoader.apply_background(self)
@@ -189,13 +191,13 @@ func _process(_delta: float) -> void:
 		return
 	var pasted := WebClipboardHelper.consume_web_paste_event()
 	if not pasted.is_empty() and _csv_import_edit != null:
-		_csv_import_edit.text = pasted
+		_csv_import_edit.text = _sanitize_csv_text(pasted)
 		if _csv_import_status:
 			_csv_import_status.text = "CSV colado via Ctrl+V! Clique em «Importar»."
 	var dom_res := WebClipboardHelper.poll_web_textarea_overlay()
 	var state := str(dom_res.get("state", "none"))
 	if state == "confirmed":
-		var txt := str(dom_res.get("text", ""))
+		var txt := _sanitize_csv_text(str(dom_res.get("text", "")))
 		if _csv_import_edit != null:
 			_csv_import_edit.text = txt
 		_try_import_from_csv_dialog(txt)
@@ -222,6 +224,7 @@ func _apply_editor_button_icons() -> void:
 		"Panel/VBoxContainer/Header/ActionsRow/BtnImportarCSV": "paste",
 		"Panel/VBoxContainer/Header/ActionsRow/BtnExportarQR": "qr",
 		"Panel/VBoxContainer/Header/ActionsRow/BtnImportarQR": "camera",
+		"Panel/VBoxContainer/Header/ActionsRow/BtnDefinirPrincipal": "star",
 		"Panel/VBoxContainer/Header/ActionsRow/BtnSalvarTudo": "save",
 		"Panel/VBoxContainer/Header/ActionsRow/BtnJogar": "play",
 		"Panel/VBoxContainer/HSplitContainer/LeftPanel/Toolbar/BtnDelete": "trash",
@@ -395,12 +398,63 @@ func _load_all_sequences() -> void:
 	for file_name in keys:
 		_add_sequence_to_tree(file_name, sequences[file_name])
 
+func _apply_sequence_item_style(seq_item: TreeItem, file_name: String, active_file: String) -> void:
+	if seq_item == null:
+		return
+	var is_principal := (file_name == active_file)
+	seq_item.set_icon(0, UiIcons.get_icon("star" if is_principal else "folder"))
+	seq_item.set_text(0, file_name.replace(".tres", "") + (" (Principal)" if is_principal else ""))
+	if is_principal:
+		seq_item.set_custom_color(0, Color(1.0, 0.88, 0.45, 1.0))
+	else:
+		seq_item.clear_custom_color(0)
+
+
+func _get_selected_sequence_file() -> String:
+	var sel := _selected_item if _selected_item != null else tree.get_selected()
+	if sel == null:
+		return ""
+	var meta = sel.get_metadata(0)
+	if not (meta is Dictionary):
+		return ""
+	var mtype := str(meta.get("type", ""))
+	if mtype == "sequence":
+		return str(meta.get("file", ""))
+	if mtype == "phase":
+		return str(meta.get("parent_file", ""))
+	return ""
+
+
+func _refresh_principal_ui() -> void:
+	if file_manager == null or _root == null:
+		return
+	var active_file := file_manager.get_active_play_sequence_file()
+	for seq_item in _root.get_children():
+		var meta = seq_item.get_metadata(0)
+		if meta is Dictionary and meta.get("type", "") == "sequence":
+			_apply_sequence_item_style(seq_item, str(meta.get("file", "")), active_file)
+	if btn_definir_principal == null:
+		return
+	var sel_file := _get_selected_sequence_file()
+	if sel_file.is_empty():
+		btn_definir_principal.disabled = true
+		btn_definir_principal.text = "Tornar Principal"
+		btn_definir_principal.tooltip_text = "Selecione uma sequência para definir como principal (usada no botão Começar)"
+	elif sel_file == active_file:
+		btn_definir_principal.disabled = true
+		btn_definir_principal.text = "Principal"
+		btn_definir_principal.tooltip_text = "Esta sequência já é a principal (usada ao clicar em Começar no menu)"
+	else:
+		btn_definir_principal.disabled = false
+		btn_definir_principal.text = "Tornar Principal"
+		btn_definir_principal.tooltip_text = "Definir esta sequência como principal (usada ao clicar em Começar no menu)"
+
+
 func _add_sequence_to_tree(file_name: String, seq_list: PhaseSequenceList) -> TreeItem:
 	var seq_item = tree.create_item(_root)
-	seq_item.set_icon(0, UiIcons.get_icon("folder"))
-	seq_item.set_text(0, file_name.replace(".tres", ""))
 	seq_item.set_metadata(0, {"type": "sequence", "file": file_name, "data": seq_list})
 	seq_item.set_collapsed(false)
+	_apply_sequence_item_style(seq_item, file_name, file_manager.get_active_play_sequence_file())
 	
 	var i = 1
 	for step in seq_list.steps:
@@ -439,6 +493,7 @@ func _on_tree_item_selected() -> void:
 		_show_phase_editor(meta.step)
 		
 	_is_updating_ui = false
+	_refresh_principal_ui()
 
 func _show_empty() -> void:
 	_active_phase_step = null
@@ -446,6 +501,7 @@ func _show_empty() -> void:
 	empty_label.visible = true
 	sequence_editor_ui.visible = false
 	phase_editor_ui.visible = false
+	_refresh_principal_ui()
 
 func _show_sequence_editor(file_name: String) -> void:
 	empty_label.visible = false
@@ -723,9 +779,10 @@ func _on_btn_delete_pressed() -> void:
 	var meta = sel.get_metadata(0)
 	if meta.type == "sequence":
 		_push_undo_snapshot("Excluir sequência")
-		var file = meta.file
+		var file: String = str(meta.file)
+		var was_active: bool = (file == file_manager.get_active_play_sequence_file())
 		file_manager.delete_sequence(file)
-		if file == SequenceFileManager.DEFAULT_PLAY_SEQUENCE_FILE:
+		if file == SequenceFileManager.DEFAULT_PLAY_SEQUENCE_FILE or was_active:
 			_load_all_sequences()
 		else:
 			sel.free()
@@ -828,6 +885,7 @@ func _on_file_name_changed(new_text: String) -> void:
 			var child_meta = c.get_metadata(0)
 			child_meta.parent_file = new_file
 			c.set_metadata(0, child_meta)
+		_refresh_principal_ui()
 
 func _on_phase_type_button_pressed(kind: PhaseSequenceStep.Kind) -> void:
 	if _is_updating_ui: return
@@ -1370,6 +1428,7 @@ func _capture_editor_snapshot(action_label: String) -> Dictionary:
 		"sequences": seq_copies,
 		"selected_file": sel_file,
 		"selected_phase_idx": sel_phase_idx,
+		"active_play_file": file_manager.get_active_play_sequence_file(),
 	}
 
 
@@ -1453,8 +1512,14 @@ func _restore_sequences_from_snapshot(snap: Dictionary) -> void:
 			file_manager.sequences[f] = seq_copy
 			file_manager.save_sequence(f, seq_copy)
 
+	if snap.has("active_play_file"):
+		var prev_active := str(snap.get("active_play_file", ""))
+		if not prev_active.is_empty():
+			file_manager.set_active_play_sequence_file(prev_active)
+
 	_rebuild_tree_from_manager()
 	_reselect_by_file_and_index(str(snap.get("selected_file", "")), int(snap.get("selected_phase_idx", -1)))
+	_refresh_principal_ui()
 
 	_is_updating_ui = false
 	_is_restoring_undo = false
@@ -1485,7 +1550,40 @@ func _on_btn_refazer_seq_inicial_pressed() -> void:
 	_rebuild_tree_from_manager()
 	_reselect_by_file_and_index(SequenceFileManager.DEFAULT_PLAY_SEQUENCE_FILE, -1)
 	_is_updating_ui = false
+	_refresh_principal_ui()
 	_set_status("Sequência inicial restaurada (14 fases originais).")
+
+
+func _on_btn_definir_principal_pressed() -> void:
+	_flush_active_phase_editor()
+	var sel_file := _get_selected_sequence_file()
+	var sel_phase_idx := -1
+	if _selected_item != null:
+		var sel_meta = _selected_item.get_metadata(0)
+		if sel_meta is Dictionary and sel_meta.get("type", "") == "phase":
+			sel_phase_idx = _selected_item.get_index()
+	if sel_file.is_empty() or not file_manager.sequences.has(sel_file):
+		_show_dialog("Sequência Principal", "Selecione uma sequência (ou uma fase dela) à esquerda.")
+		return
+	var seq_list: PhaseSequenceList = file_manager.sequences.get(sel_file) as PhaseSequenceList
+	if seq_list == null or seq_list.steps.is_empty():
+		_show_dialog("Sequência Principal", "Adicione pelo menos uma fase antes de definir esta sequência como principal.")
+		return
+	if sel_file == file_manager.get_active_play_sequence_file():
+		_refresh_principal_ui()
+		return
+	_push_undo_snapshot("Definir sequência principal")
+	if not file_manager.set_active_play_sequence_file(sel_file):
+		_show_dialog("Sequência Principal", "Não foi possível salvar '%s' como sequência principal." % sel_file)
+		return
+	_is_updating_ui = true
+	_rebuild_tree_from_manager()
+	_reselect_by_file_and_index(sel_file, sel_phase_idx)
+	_is_updating_ui = false
+	_refresh_principal_ui()
+	var display_name := sel_file.replace(".tres", "")
+	_set_status("Sequência principal definida: " + display_name)
+	_show_dialog("Sequência Principal", "'%s' agora é a sequência principal.\n\nAo clicar em «Começar» no menu, ela será iniciada." % display_name)
 
 func _show_dialog(title: String, text: String) -> void:
 	# AcceptDialog como filho do editor ficava limitado ao painel esquerdo (~250px) e cortava o texto.
@@ -1626,29 +1724,99 @@ func _build_sequence_csv(seq_list: PhaseSequenceList) -> String:
 	return csv_str
 
 
-func _import_sequence_from_csv(csv_str: String) -> Dictionary:
-	var normalized := csv_str.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
-	if normalized.begins_with("\ufeff"):
-		normalized = normalized.substr(1).strip_edges()
-	var lines := normalized.split("\n")
-	var start_idx := 1
-	for k in range(lines.size()):
-		var candidate := lines[k].strip_edges()
-		if candidate.begins_with("\ufeff"):
-			candidate = candidate.substr(1).strip_edges()
-		if candidate.begins_with("KIND,"):
-			start_idx = k + 1
+static func _sanitize_csv_text(raw: String) -> String:
+	var s := raw.replace("\r\n", "\n").replace("\r", "\n")
+	s = s.replace(String.chr(0x2028), "\n").replace(String.chr(0x2029), "\n")
+	for code in [0xFEFF, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060, 0x00AD]:
+		s = s.replace(String.chr(code), "")
+	s = s.replace(String.chr(0x00A0), " ")
+	s = s.replace(String.chr(0xFF0C), ",")
+	return s
+
+
+static func _sanitize_csv_line(line: String) -> String:
+	var s := line.strip_edges()
+	while not s.is_empty():
+		var code := s.unicode_at(0)
+		if code <= 32 or code == 127:
+			s = s.substr(1)
+		else:
 			break
+	while not s.is_empty():
+		var last_idx := s.length() - 1
+		var code := s.unicode_at(last_idx)
+		if code <= 32 or code == 127:
+			s = s.substr(0, last_idx)
+		else:
+			break
+	return s.strip_edges()
+
+
+static func _line_uses_semicolon_csv(clean_line: String) -> bool:
+	return (clean_line.find(",") == -1 or clean_line.count(",") < 4) and clean_line.count(";") >= 7
+
+
+static func _is_csv_header_line(clean_line: String) -> bool:
+	if clean_line.is_empty():
+		return false
+	var candidate := clean_line.replace(";", ",") if _line_uses_semicolon_csv(clean_line) else clean_line
+	var cols := SequenceCsvCodec.parse_csv_line(candidate)
+	if cols.size() >= 2 and cols[0].strip_edges().to_upper() == "KIND":
+		return true
+	var upper := candidate.to_upper()
+	return upper.begins_with("KIND,") or upper.find("KIND,CAPACITY") != -1
+
+
+static func _is_csv_phase_row(clean_line: String, force_semicolon: bool = false) -> bool:
+	if clean_line.is_empty():
+		return false
+	var candidate := clean_line.replace(";", ",") if (force_semicolon or _line_uses_semicolon_csv(clean_line)) else clean_line
+	var cols := SequenceCsvCodec.parse_csv_line(candidate)
+	if cols.size() < 8:
+		return false
+	var kind_tag := cols[0].strip_edges().to_upper()
+	return kind_tag in ["M", "T", "R", "C", "B"]
+
+
+static func _csv_debug_prefix(raw: String) -> String:
+	var trimmed := _sanitize_csv_text(raw).strip_edges()
+	if trimmed.is_empty():
+		return "<vazio>"
+	var preview := trimmed.substr(0, mini(12, trimmed.length())).replace("\n", "\\n")
+	var codes: Array[String] = []
+	var count := mini(5, raw.length())
+	for i in range(count):
+		codes.append("%04X" % raw.unicode_at(i))
+	return "\"%s\" [%s]" % [preview, " ".join(codes)]
+
+
+func _import_sequence_from_csv(csv_str: String) -> Dictionary:
+	var normalized := _sanitize_csv_text(csv_str).strip_edges()
+	var lines := normalized.split("\n")
+	var header_idx := -1
+	var use_semicolon := false
+	for k in range(lines.size()):
+		var candidate := _sanitize_csv_line(lines[k])
+		if _is_csv_header_line(candidate):
+			header_idx = k
+			use_semicolon = _line_uses_semicolon_csv(candidate)
+			break
+	var start_idx := (header_idx + 1) if header_idx != -1 else 0
 	var seq_list = PhaseSequenceList.new()
 	for i in range(start_idx, lines.size()):
-		var line = lines[i].strip_edges()
-		if line == "":
+		var line := _sanitize_csv_line(lines[i])
+		if line.is_empty() or _is_csv_header_line(line):
 			continue
+		if use_semicolon or _line_uses_semicolon_csv(line):
+			line = line.replace(";", ",")
 		var parts: PackedStringArray = SequenceCsvCodec.parse_csv_line(line)
+		for j in range(parts.size()):
+			parts[j] = parts[j].strip_edges()
 		if parts.size() < 8:
 			continue
 		var step = PhaseSequenceStep.new()
-		if parts[0] == "M":
+		var kind_tag := parts[0].to_upper()
+		if kind_tag == "M":
 			step.kind = PhaseSequenceStep.Kind.MOCHILA
 			var c = PhaseConfig.new()
 			c.capacity_bytes = int(parts[1])
@@ -1668,20 +1836,20 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 				elif legacy_size > 0:
 					c.random_pool = ConfigGenerator._random_int_items(legacy_size)
 			if parts.size() > 9:
-				c.use_converter = (parts[9] == "true")
+				c.use_converter = (parts[9].to_lower() == "true")
 			if parts.size() > 10:
-				c.allow_double = (parts[10] == "true")
+				c.allow_double = (parts[10].to_lower() == "true")
 			if parts.size() > 11:
-				c.allow_short = (parts[11] == "true")
+				c.allow_short = (parts[11].to_lower() == "true")
 			# parts[12] = BOOL legado (ignorado)
 			if parts.size() > 13:
-				c.allow_fp8 = (parts[13] == "true")
+				c.allow_fp8 = (parts[13].to_lower() == "true")
 			if parts.size() > 14:
-				c.allow_fp16 = (parts[14] == "true")
+				c.allow_fp16 = (parts[14].to_lower() == "true")
 			if parts.size() > 15:
-				c.allow_calc = (parts[15] == "true")
+				c.allow_calc = (parts[15].to_lower() == "true")
 			if parts.size() >= 21:
-				c.allow_fp_customization = (parts[16] == "true")
+				c.allow_fp_customization = (parts[16].to_lower() == "true")
 				c.fp8_exp_bits = int(parts[17])
 				c.fp8_mant_bits = int(parts[18])
 				c.fp16_exp_bits = int(parts[19])
@@ -1690,7 +1858,7 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 				c.slot_bytes = MemoryLayout.normalize_slot_bytes(int(parts[21]))
 			# Extensão (colunas 22+): fixed_pool, win_mode, required, stars, etc.
 			if parts.size() > 22:
-				c.fixed_pool_only = (parts[22] == "true")
+				c.fixed_pool_only = (parts[22].to_lower() == "true")
 			if parts.size() > 23:
 				c.win_mode = clampi(int(parts[23]), 0, 1)
 			if parts.size() > 24:
@@ -1702,15 +1870,15 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 			if parts.size() > 27:
 				c.min_bytes_random_pool = maxi(0, int(parts[27]))
 			if parts.size() > 28:
-				c.allow_float = (parts[28] == "true")
+				c.allow_float = (parts[28].to_lower() == "true")
 			elif c.use_converter:
 				c.allow_float = true
 			if parts.size() > 29:
-				c.allow_inspector = (parts[29] == "true")
+				c.allow_inspector = (parts[29].to_lower() == "true")
 			if parts.size() > 30:
 				c.calc_max_uses = clampi(int(parts[30]), 0, 99)
 			step.config_mochila = c
-		elif parts[0] == "R":
+		elif kind_tag == "R":
 			step.kind = PhaseSequenceStep.Kind.RAW_MOCHILA
 			var rc := RawKnapsackPhaseConfig.new()
 			rc.capacity_bytes = int(parts[1])
@@ -1726,15 +1894,15 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 			rc.initial_raw_values = raw_vals2
 			rc.randomize_values = (int(parts[8]) > 0) if parts.size() > 8 else false
 			if parts.size() > 9:
-				rc.allow_float = (parts[9] == "true")
+				rc.allow_float = (parts[9].to_lower() == "true")
 			if parts.size() > 10:
-				rc.allow_double = (parts[10] == "true")
+				rc.allow_double = (parts[10].to_lower() == "true")
 			if parts.size() > 11:
-				rc.allow_short = (parts[11] == "true")
+				rc.allow_short = (parts[11].to_lower() == "true")
 			if parts.size() > 13:
-				rc.allow_fp8 = (parts[13] == "true")
+				rc.allow_fp8 = (parts[13].to_lower() == "true")
 			if parts.size() > 14:
-				rc.allow_fp16 = (parts[14] == "true")
+				rc.allow_fp16 = (parts[14].to_lower() == "true")
 			if parts.size() >= 21:
 				rc.fp8_exp_bits = int(parts[17])
 				rc.fp8_mant_bits = int(parts[18])
@@ -1743,7 +1911,7 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 			if parts.size() > 21:
 				rc.slot_bytes = MemoryLayout.normalize_slot_bytes(int(parts[21]))
 			step.config_raw_mochila = rc
-		elif parts[0] == "T":
+		elif kind_tag == "T":
 			step.kind = PhaseSequenceStep.Kind.TYPE_BOX
 			var tbc = TypeBoxPhaseConfig.new()
 			tbc.capacity_bytes = int(parts[1])
@@ -1757,15 +1925,15 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 			tbc.initial_raw_values = vals
 			tbc.randomize_values = (int(parts[8]) > 0) if parts.size() > 8 else false
 			if parts.size() > 9:
-				tbc.allow_float = (parts[9] == "true")
+				tbc.allow_float = (parts[9].to_lower() == "true")
 			if parts.size() > 10:
-				tbc.allow_double = (parts[10] == "true")
+				tbc.allow_double = (parts[10].to_lower() == "true")
 			if parts.size() > 11:
-				tbc.allow_short = (parts[11] == "true")
+				tbc.allow_short = (parts[11].to_lower() == "true")
 			if parts.size() > 13:
-				tbc.allow_fp8 = (parts[13] == "true")
+				tbc.allow_fp8 = (parts[13].to_lower() == "true")
 			if parts.size() > 14:
-				tbc.allow_fp16 = (parts[14] == "true")
+				tbc.allow_fp16 = (parts[14].to_lower() == "true")
 			if parts.size() >= 21:
 				tbc.fp8_exp_bits = int(parts[17])
 				tbc.fp8_mant_bits = int(parts[18])
@@ -1774,7 +1942,7 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 			if parts.size() > 21:
 				tbc.slot_bytes = MemoryLayout.normalize_slot_bytes(int(parts[21]))
 			step.config_type_box = tbc
-		elif parts[0] == "C":
+		elif kind_tag == "C":
 			if not PhaseSequenceStep.conversion_phases_enabled():
 				continue
 			step.kind = PhaseSequenceStep.Kind.CONVERSAO
@@ -1785,7 +1953,7 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 			cc.set_challenges_from_csv(chal_field)
 			cc.apply_constraints()
 			step.config_conversao = cc
-		elif parts[0] == "B":
+		elif kind_tag == "B":
 			if not PhaseSequenceStep.binary_phases_enabled():
 				continue
 			step.kind = PhaseSequenceStep.Kind.BINARIO
@@ -1798,7 +1966,15 @@ func _import_sequence_from_csv(csv_str: String) -> Dictionary:
 		step.sanitize_configs_for_kind()
 		seq_list.steps.append(step)
 	if seq_list.steps.is_empty():
-		return {"ok": false, "error": "CSV sem fases válidas.", "file_name": ""}
+		var non_empty_lines := 0
+		for ln in lines:
+			if not _sanitize_csv_line(ln).is_empty():
+				non_empty_lines += 1
+		return {
+			"ok": false,
+			"error": "CSV sem fases válidas (%d linha(s); início: %s)." % [non_empty_lines, _csv_debug_prefix(csv_str)],
+			"file_name": ""
+		}
 	_push_undo_snapshot("Importar sequência")
 	var base_name = "Seq_Importada"
 	var idx = 1
@@ -1840,33 +2016,29 @@ func _on_btn_import_csv_pressed() -> void:
 
 
 func _looks_like_sequence_csv(txt: String) -> bool:
-	var t := txt.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
-	if t.begins_with("\ufeff"):
-		t = t.substr(1).strip_edges()
-	if t.is_empty():
+	var t := _sanitize_csv_text(txt)
+	if t.strip_edges().is_empty():
 		return false
 	for ln in t.split("\n"):
-		var s := ln.strip_edges()
-		if s.begins_with("\ufeff"):
-			s = s.substr(1).strip_edges()
-		if s.begins_with("KIND,"):
+		var s := _sanitize_csv_line(ln)
+		if _is_csv_header_line(s) or _is_csv_phase_row(s):
 			return true
 	return false
 
 
 func _on_web_csv_clipboard_ready(clip_text: String, ok: bool) -> void:
-	var trimmed := clip_text.strip_edges()
-	if ok and _looks_like_sequence_csv(trimmed):
-		var result := _import_sequence_from_csv(trimmed)
+	var clean := _sanitize_csv_text(clip_text).strip_edges()
+	if ok and _looks_like_sequence_csv(clean):
+		var result := _import_sequence_from_csv(clean)
 		if not result.get("ok", false):
 			_show_dialog("Erro de Importação", str(result.get("error", "?")))
 			return
 		_show_dialog("Sucesso", "Sequência importada: " + str(result.get("file_name", "")))
 		return
 	var msg := "O navegador bloqueou a leitura direta da área de transferência.\nPressione Ctrl+V aqui ou clique em «Colar via Navegador»."
-	if ok and not trimmed.is_empty():
-		msg = "O texto copiado não começa com KIND,. Confira ou cole o CSV abaixo e clique em «Importar»."
-	_open_csv_import_dialog(trimmed, msg)
+	if ok and not clean.is_empty():
+		msg = "O texto copiado não parece um CSV de fases válido. Confira ou cole o CSV abaixo e clique em «Importar»."
+	_open_csv_import_dialog(clean, msg)
 
 
 func _ensure_csv_import_dialog() -> void:
@@ -1973,6 +2145,14 @@ func _ensure_csv_import_dialog() -> void:
 	_csv_import_edit.add_theme_stylebox_override("normal", ed_sb)
 	_csv_import_edit.add_theme_stylebox_override("focus", ed_sb)
 	_csv_import_edit.add_theme_color_override("font_color", Color(0.96, 0.95, 0.94, 1.0))
+	_csv_import_edit.text_changed.connect(func() -> void:
+		if _csv_import_status == null:
+			return
+		if _csv_import_edit.text.strip_edges().is_empty():
+			_csv_import_status.text = "Cole o texto CSV abaixo (Ctrl+V) e clique em «Importar»."
+		else:
+			_csv_import_status.text = "CSV preenchido. Clique em «Importar»."
+	)
 	body_vbox.add_child(_csv_import_edit)
 
 	var footer := PanelContainer.new()
@@ -1993,8 +2173,9 @@ func _ensure_csv_import_dialog() -> void:
 	btn_paste.custom_minimum_size = Vector2(110, 38)
 	btn_paste.pressed.connect(func() -> void:
 		WebClipboardHelper.request_paste(self, func(txt: String, ok: bool) -> void:
-			if ok and not txt.strip_edges().is_empty():
-				_csv_import_edit.text = txt
+			var clean := _sanitize_csv_text(txt)
+			if ok and not clean.strip_edges().is_empty():
+				_csv_import_edit.text = clean
 				_csv_import_status.text = "CSV colado! Clique em «Importar»."
 			else:
 				_csv_import_status.text = "Não foi possível ler automaticamente. Use Ctrl+V ou «Colar via Navegador»."
@@ -2032,7 +2213,7 @@ func _ensure_csv_import_dialog() -> void:
 
 func _open_csv_import_dialog(initial_text: String = "", status_msg: String = "") -> void:
 	_ensure_csv_import_dialog()
-	_csv_import_edit.text = initial_text
+	_csv_import_edit.text = _sanitize_csv_text(initial_text)
 	_csv_import_status.text = status_msg if not status_msg.is_empty() else "Cole o texto CSV abaixo (Ctrl+V) e clique em «Importar»."
 	_csv_import_layer.visible = true
 	_csv_import_edit.grab_focus()
@@ -2053,15 +2234,15 @@ func _close_csv_import_dialog() -> void:
 
 
 func _try_import_from_csv_dialog(raw_csv: String) -> void:
-	var trimmed := raw_csv.strip_edges()
-	if not _looks_like_sequence_csv(trimmed):
+	var clean := _sanitize_csv_text(raw_csv).strip_edges()
+	if clean.is_empty():
 		if _csv_import_status:
-			_csv_import_status.text = "CSV inválido: o texto precisa conter a linha de cabeçalho começando com KIND,"
+			_csv_import_status.text = "Cole o texto CSV abaixo antes de clicar em «Importar»."
 		return
-	var result := _import_sequence_from_csv(trimmed)
+	var result := _import_sequence_from_csv(clean)
 	if not result.get("ok", false):
 		if _csv_import_status:
-			_csv_import_status.text = "Erro de Importação: " + str(result.get("error", "?"))
+			_csv_import_status.text = "CSV inválido: " + str(result.get("error", "?"))
 		return
 	_close_csv_import_dialog()
 	_show_dialog("Sucesso", "Sequência importada: " + str(result.get("file_name", "")))

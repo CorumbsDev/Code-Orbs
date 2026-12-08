@@ -95,7 +95,7 @@ static func set_web_paste_listener_active(active: bool) -> void:
 			window.addEventListener('paste', function(e) {
 				if (!window._codeOrbsPasteListenActive) return;
 				var target = e.target;
-				if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
+				if (target && target.closest && target.closest('#code-orbs-paste-overlay')) return;
 				var cd = e.clipboardData || window.clipboardData;
 				if (cd && cd.getData) {
 					var txt = cd.getData('text/plain');
@@ -151,6 +151,9 @@ static func open_web_textarea_overlay(title: String, placeholder: String) -> voi
 		ta.rows = 10;
 		ta.placeholder = %s;
 		ta.style.cssText = 'width:100%%;box-sizing:border-box;background:#38141f;color:#f5f2f0;border:2px solid #d68f57;border-radius:3px;padding:8px;font-family:monospace;font-size:12px;resize:vertical;white-space:pre;overflow:auto;';
+		['keydown', 'keyup', 'keypress', 'paste'].forEach(function(evName) {
+			ta.addEventListener(evName, function(e) { e.stopPropagation(); });
+		});
 
 		var footer = document.createElement('div');
 		footer.style.cssText = 'background:#4f1a29;border-top:2px solid #1f0a10;padding:10px 14px;display:flex;justify-content:center;gap:12px;';

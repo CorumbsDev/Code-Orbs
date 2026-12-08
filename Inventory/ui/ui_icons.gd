@@ -108,6 +108,30 @@ static func get_icon(kind: String) -> ImageTexture:
 			_px(img, 3, 7, fg)
 			_px(img, 4, 6, fg)
 			_px(img, 5, 5, fg)
+		"star":
+			var star_rows := [
+				[1, 7, 8],
+				[2, 7, 8],
+				[3, 6, 9],
+				[4, 6, 9],
+				[5, 1, 14],
+				[6, 2, 13],
+				[7, 3, 12],
+				[8, 4, 11],
+				[9, 4, 11],
+				[10, 3, 6],
+				[10, 9, 12],
+				[11, 3, 5],
+				[11, 10, 12],
+				[12, 2, 4],
+				[12, 11, 13],
+				[13, 2, 3],
+				[13, 12, 13],
+			]
+			for r in star_rows:
+				_hline(img, r[1] + 1, r[2] + 1, r[0] + 1, shadow)
+			for r in star_rows:
+				_hline(img, r[1], r[2], r[0], accent)
 
 	var tex := ImageTexture.create_from_image(img)
 	_cache[kind] = tex

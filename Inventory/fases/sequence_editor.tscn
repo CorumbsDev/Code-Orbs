@@ -84,6 +84,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Importar QR"
 
+[node name="BtnDefinirPrincipal" type="Button" parent="Panel/VBoxContainer/Header/ActionsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Definir a sequência selecionada como principal (usada ao clicar em Começar no menu)"
+disabled = true
+text = "Tornar Principal"
+
 [node name="BtnSalvarTudo" type="Button" parent="Panel/VBoxContainer/Header/ActionsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -474,6 +481,7 @@ text = "Alterações são salvas ao trocar de fase ou ao clicar em Salvar."
 [connection signal="pressed" from="Panel/VBoxContainer/Header/ActionsRow/BtnImportarCSV" to="." method="_on_btn_import_csv_pressed"]
 [connection signal="pressed" from="Panel/VBoxContainer/Header/ActionsRow/BtnExportarQR" to="." method="_on_btn_export_qr_pressed"]
 [connection signal="pressed" from="Panel/VBoxContainer/Header/ActionsRow/BtnImportarQR" to="." method="_on_btn_import_qr_pressed"]
+[connection signal="pressed" from="Panel/VBoxContainer/Header/ActionsRow/BtnDefinirPrincipal" to="." method="_on_btn_definir_principal_pressed"]
 [connection signal="pressed" from="Panel/VBoxContainer/Header/ActionsRow/BtnSalvarTudo" to="." method="_on_btn_salvar_tudo_pressed"]
 [connection signal="pressed" from="Panel/VBoxContainer/Header/ActionsRow/BtnJogar" to="." method="_on_btn_jogar_pressed"]
 [connection signal="pressed" from="Panel/VBoxContainer/HSplitContainer/LeftPanel/LabelHBox/BtnHelpGeral" to="." method="_on_help_geral_pressed"]
